@@ -64,6 +64,7 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
     private var audioTrack = -1
     private var videoDone = false
     private var audioDone: Boolean
+    @Volatile
     private var bytes = 0L
     private var lastUs = 0L
     private var frames = 0L
@@ -179,7 +180,7 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
             guarded { feedAudio() }
             finishIfDone()
         }
-        val clean = finished.await(4, TimeUnit.SECONDS)
+        val clean = awaitEnd()
         val closed = CountDownLatch(1)
         handler.post {
             runCatching { muxer.close() }.onFailure { failure = failure ?: it }
@@ -195,6 +196,17 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
         closed.await(4, TimeUnit.SECONDS)
         thread.quitSafely()
         return clean && failure == null && frames > 0
+    }
+
+    /** A slow encoder still holds seconds of video here, so what counts is progress and not total time. */
+    private fun awaitEnd(): Boolean {
+        val giveUp = System.nanoTime() + MAX_FINISH_NS
+        var written = -1L
+        while (written != bytes && System.nanoTime() < giveUp) {
+            written = bytes
+            if (finished.await(STALL_SECONDS, TimeUnit.SECONDS)) return true
+        }
+        return false
     }
 
     private fun callback(isVideo: Boolean) = object : MediaCodec.Callback() {
@@ -298,6 +310,8 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
     }
 
     private companion object {
+        const val STALL_SECONDS = 3L
+        const val MAX_FINISH_NS = 60_000_000_000L
         const val MAX_WAITING = 90
     }
 }

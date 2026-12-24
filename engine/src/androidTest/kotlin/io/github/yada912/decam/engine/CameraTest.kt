@@ -1,7 +1,12 @@
 package io.github.yada912.decam.engine
 
 import android.Manifest
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +21,7 @@ import io.github.yada912.decam.core.record.VideoCodec
 import io.github.yada912.decam.engine.camera.CameraState
 import io.github.yada912.decam.engine.camera.ExposureControl
 import io.github.yada912.decam.engine.product.SqliteProductCache
+import io.github.yada912.decam.engine.record.AudioMode
 import io.github.yada912.decam.engine.record.VideoSpec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -28,6 +34,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
 import org.junit.runner.RunWith
 
 /** Needs a camera. The emulator's counts, but only a phone says anything about quality or speed. */
@@ -38,7 +45,10 @@ class CameraTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private var system: DeCamSystem? = null
-    private fun system() = DeCamSystem(context, productLookup = false).also { system = it }
+    private fun system() = DeCamSystem(context).also {
+        it.productLookup = false
+        system = it
+    }
 
     @After
     fun close() = runBlocking { system?.release() ?: Unit }
@@ -117,6 +127,53 @@ class CameraTest {
         assertNull(r.error)
         assertNotNull(r.lastSaved)
         assertTrue("length ${r.seconds}", r.seconds in 2..5)
+    }
+
+    /** Compares pixels and not the rotation tag, because a wrong turn and a wrong tag can both look valid. */
+    @Test
+    fun videoPlaysTheSameWayUpAsThePhoto() = runBlocking {
+        val s = system()
+        s.start(mode = CaptureMode.VIDEO, size = Dim(1280, 720))
+        s.running()
+        delay(1_000)
+        val photo = context.contentResolver.openInputStream(s.takePhoto(0).uri!!)!!.use { it.readBytes() }
+        s.startRecording(VideoSpec(1280, 720, 30, VideoCodec.H264, audio = AudioMode.NONE))
+        delay(2_000)
+        s.stopRecording()
+        val frame = MediaMetadataRetriever().use {
+            it.setDataSource(context, s.recording.value.lastSaved)
+            it.getFrameAtTime(500_000)!!
+        }
+        assertTrue("portrait ${frame.width}x${frame.height}", frame.height > frame.width)
+        val turn = when (ExifInterface(photo.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90; 3 -> 180; 8 -> 270; else -> 0 }
+        val still = BitmapFactory.decodeByteArray(photo, 0, photo.size)
+        fun difference(extra: Int): Double {
+            val m = Matrix().apply { postRotate((turn + extra).toFloat()) }
+            val upright = Bitmap.createBitmap(still, 0, 0, still.width, still.height, m, true)
+            // The middle square is in both pictures, whatever their shapes are.
+            fun small(b: Bitmap): IntArray {
+                val side = minOf(b.width, b.height) / 2
+                val out = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side), 16, 16, true)
+                return IntArray(256).also { out.getPixels(it, 0, 16, 0, 0, 16, 16) }
+            }
+            return small(upright).zip(small(frame)).map { (a, b) -> abs(Color.green(a) - Color.green(b)) }.average()
+        }
+        val byTurn = listOf(0, 90, 180, 270).associateWith(::difference)
+        Log.i("DECAM_TEST", "difference by turn $byTurn")
+        assertEquals("$byTurn", 0, byTurn.minBy { it.value }.key)
+    }
+
+    /** HEVC in software falls seconds behind at 1080p. Stopping has to wait for it and not cut the end off. */
+    @Test
+    fun slowEncoderKeepsTheWholeTake() = runBlocking {
+        val s = system()
+        s.start(mode = CaptureMode.VIDEO, size = Dim(1920, 1080))
+        s.running()
+        s.startRecording(VideoSpec(1920, 1080, 30, VideoCodec.HEVC, audio = AudioMode.NONE))
+        delay(4_000)
+        s.stopRecording()
+        assertNull(s.recording.value.error)
+        assertTrue("kept ${s.recording.value.seconds} s", s.recording.value.seconds >= 3)
     }
 
     @Test

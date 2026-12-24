@@ -34,11 +34,13 @@ android {
 
 dependencies {
     implementation(project(":engine"))
+    implementation(project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
+    implementation(libs.lifecycle.viewmodel)
     implementation(libs.coroutines.android)
 }

@@ -38,14 +38,18 @@ class VisionPipeline(
 ) {
     private val thread = HandlerThread("decam-vision", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     private val handler = Handler(thread.looper)
-    private val barcodes = BarcodeScanning.getClient(
-        BarcodeScannerOptions.Builder().setBarcodeFormats(
-            Barcode.FORMAT_QR_CODE, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
-            Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF, Barcode.FORMAT_DATA_MATRIX,
-            Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC,
-        ).build(),
-    )
-    private val text = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+    // Made on the first scan, on the scanner thread. Loading them would delay the first picture.
+    private val barcodeClient = lazy {
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder().setBarcodeFormats(
+                Barcode.FORMAT_QR_CODE, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
+                Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF, Barcode.FORMAT_DATA_MATRIX,
+                Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC,
+            ).build(),
+        )
+    }
+    private val textClient = lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val stabilizer = ScanStabilizer()
     private val reader: ImageReader = ImageReader.newInstance(WIDTH / 4, HEIGHT * 3 / 2, PixelFormat.RGBA_8888, 2)
     private var packed: ByteBuffer? = null
@@ -99,7 +103,7 @@ class VisionPipeline(
         val input = InputImage.fromByteBuffer(buffer, WIDTH, HEIGHT, 0, InputImage.IMAGE_FORMAT_NV21)
         if (textThrottle.tryStart(started)) readText(buffer)
         users.incrementAndGet()
-        barcodes.process(input).addOnCompleteListener({ it.run() }) { codes ->
+        barcodeClient.value.process(input).addOnCompleteListener({ it.run() }) { codes ->
             codes.exception?.let { lastError = "Barcodes: ${it.message}" }
             val found = if (codes.isSuccessful) codes.result.mapNotNull(::toDetection) else emptyList()
             // The scanner reads the image's own memory, so it stays open until now.
@@ -121,7 +125,7 @@ class VisionPipeline(
         copy.clear()
         copy.put(source.duplicate()).flip()
         users.incrementAndGet()
-        text.process(InputImage.fromByteBuffer(copy, WIDTH, HEIGHT, 0, InputImage.IMAGE_FORMAT_NV21))
+        textClient.value.process(InputImage.fromByteBuffer(copy, WIDTH, HEIGHT, 0, InputImage.IMAGE_FORMAT_NV21))
             .addOnCompleteListener({ it.run() }) { blocks ->
                 blocks.exception?.let { lastError = "Text: ${it.message}" }
                 if (blocks.isSuccessful) {
@@ -167,8 +171,8 @@ class VisionPipeline(
     /** ML Kit reads the picture in native code. Closing the reader under it crashes the whole app. */
     private fun leave() {
         if (users.decrementAndGet() > 0) return
-        barcodes.close()
-        text.close()
+        if (barcodeClient.isInitialized()) barcodeClient.value.close()
+        if (textClient.isInitialized()) textClient.value.close()
         reader.close()
     }
 

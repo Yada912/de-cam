@@ -23,6 +23,7 @@ import io.github.yada912.decam.core.capability.LensOption
 import io.github.yada912.decam.core.capability.LensPlanner
 import io.github.yada912.decam.core.capability.SessionRequest
 import io.github.yada912.decam.core.color.CubeLut
+import io.github.yada912.decam.core.frame.FrameGeometry
 import io.github.yada912.decam.core.product.LookupResult
 import io.github.yada912.decam.core.product.ProductRepository
 import io.github.yada912.decam.core.product.RateLimiter
@@ -36,6 +37,7 @@ import io.github.yada912.decam.core.scan.Gtin
 import io.github.yada912.decam.core.scan.GtinResult
 import io.github.yada912.decam.engine.camera.CameraEngine
 import io.github.yada912.decam.engine.camera.CameraState
+import io.github.yada912.decam.engine.camera.FocusControl
 import io.github.yada912.decam.engine.diag.CapabilityScanner
 import io.github.yada912.decam.engine.gl.RenderEngine
 import io.github.yada912.decam.engine.product.OpenFactsSource
@@ -71,6 +73,8 @@ enum class CaptureMode { PHOTO, VIDEO }
 
 data class RecordingState(
     val active: Boolean = false,
+    /** The take is over and the encoder is still writing its last frames. */
+    val saving: Boolean = false,
     val seconds: Long = 0,
     val remainingSeconds: Long? = null,
     val lastSaved: Uri? = null,
@@ -88,7 +92,7 @@ data class ProductCard(val code: String, val result: LookupResult?)
  * The one entry point a UI needs, in the same spirit as card-scanner's CardScannerSystem.
  * Everything is a StateFlow or a suspend function, and nothing here depends on a UI toolkit.
  */
-class DeCamSystem(context: Context, productLookup: Boolean = true) {
+class DeCamSystem(context: Context) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -119,6 +123,20 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
     val audioLevels: StateFlow<List<ChannelLevel>> = audio.levels
     val cameraState: StateFlow<CameraState> = camera.state
 
+    /** Off means that no barcode ever leaves the phone. */
+    @Volatile
+    var productLookup = true
+
+    var scanning: Boolean
+        get() = vision.throttle.enabled
+        set(value) {
+            vision.throttle.enabled = value
+            vision.textThrottle.enabled = value
+        }
+
+    /** What the lens in use can do. */
+    val caps: CameraCaps? get() = _lens.value?.let(::capsOf)
+
     private var mode = CaptureMode.PHOTO
     private var videoSize = Dim(1920, 1080)
     private var fps = 30
@@ -142,7 +160,7 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
                 applyLoadPolicy()
             }
         }
-        if (productLookup) scope.launch { watchProducts() }
+        scope.launch { watchProducts() }
     }
 
     fun lenses(facing: Facing = Facing.BACK): List<LensOption> = LensPlanner.lenses(report.cameras, facing)
@@ -188,19 +206,30 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
         }
     }
 
-    suspend fun startRecording(spec: VideoSpec) = recordLock.withLock {
+    /** Focus and meter where the user tapped, 0..1 from the top left of the upright picture. */
+    fun focusAt(x: Float, y: Float) {
+        val c = caps ?: return
+        val (sx, sy) = FrameGeometry.viewToSensor(x, y, c.sensorOrientation, c.facing == Facing.FRONT)
+        camera.setControls { it.copy(focus = FocusControl.Point(sx, sy)) }
+    }
+
+    /** [deviceRotation] is how the phone is held, as in [takePhoto]. It sets which way up the video plays. */
+    suspend fun startRecording(spec: VideoSpec, deviceRotation: Int = 0) = recordLock.withLock {
         if (_recording.value.active) return@withLock
         withContext(Dispatchers.IO) {
             var file: PendingMedia? = null
             try {
                 val sound = spec.audio != AudioMode.NONE && audio.start()
-                val actual = if (sound) spec.copy(audioChannels = audio.channels) else spec.copy(audio = AudioMode.NONE)
+                val sensor = caps?.sensorOrientation ?: 90
+                // Android mirrors the front camera on its way to the GPU, so both cameras turn the same way here.
+                val turn = sensor + deviceRotation
+                val upright = spec.copy(orientation = turn % 360)
+                val actual = if (sound) upright.copy(audioChannels = audio.channels) else upright.copy(audio = AudioMode.NONE)
                 file = media.create("DECAM_${stamp()}.mp4", "video/mp4")
                 val r = VideoRecorder(actual, file.stream)
                 r.start()
                 // The picture arrives upright. The encoder wants it lying down, as the sensor sees it.
-                val caps = _lens.value?.let(::capsOf)
-                render.setEncoder(r.inputSurface, if (spec.width > spec.height) (caps?.sensorOrientation ?: 90) else 0, r::videoTimeNs)
+                render.setEncoder(r.inputSurface, (360 - sensor) % 360, r::videoTimeNs)
                 if (sound) audio.sink = r::audioSamples
                 pending = file
                 recorder = r
@@ -223,16 +252,18 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
         pending = null
         withContext(Dispatchers.IO) {
             // Order matters: no more frames, then finish the file, then show it.
+            _recording.value = _recording.value.copy(saving = true)
             render.setEncoder(null)
             audio.sink = null
-            r.stop()
+            val clean = r.stop()
             val kept = r.progress.videoFrames > 0
             val uri = if (kept) file?.publish() else null.also { file?.discard() }
             _recording.value = RecordingState(
                 seconds = r.progress.durationUs / 1_000_000,
                 lastSaved = uri,
                 stoppedBy = reason,
-                error = r.failure?.let { "Recording was cut short: ${it.message}" } ?: if (kept) null else "Nothing was recorded",
+                error = r.failure?.let { "Recording was cut short: ${it.message}" } 
+                    ?: if (!kept) "Nothing was recorded" else if (!clean) "The end of this recording may be missing" else null,
             )
             applyLoadPolicy()
         }
@@ -254,6 +285,7 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
                 scope.launch { stopRecording(reason) } // Not from here: stopping cancels this job.
                 return
             }
+            if (_recording.value.saving) return
             _recording.value = _recording.value.copy(seconds = p.durationUs / 1_000_000, remainingSeconds = estimator.remainingSeconds(free))
         }
     }
@@ -273,6 +305,7 @@ class DeCamSystem(context: Context, productLookup: Boolean = true) {
             .collect { d ->
                 // Codes no database can know are never sent, and scanning goes on during a lookup.
                 val code = (d?.let { Gtin.classify(it.value, it.upcE) } as? GtinResult.Product)?.code ?: return@collect
+                if (!productLookup) return@collect
                 _product.value = ProductCard(code, null)
                 scope.launch {
                     val result = products.lookup(code)
