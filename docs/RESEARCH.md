@@ -1,0 +1,40 @@
+# Research
+
+Checked in December 2026. Items marked *inferred* are my reading and not a stated fact.
+
+## R1 The likely test phone
+*Inferred* from card-scanner's notes: Infinix Hot 11S NFC (X6812B), Android 11, Helio G88.
+[GSMArena](https://www.gsmarena.com/infinix_hot_11s_nfc-11605.php) and
+[others](https://www.gsmchoice.com/en/compare/infinix-hot11snfc/) list a 50 MP main camera and helper
+sensors, with no ultrawide and no telephoto. Whether it opens manual control to apps is unknown.
+If it is the phone, 0.5x and 5x lenses, 10-bit video and Kelvin from the system are out, and
+manual exposure, RAW and 4K are in doubt. Affects D1, D3 and D4.
+
+## R2 Camera2
+[Multi-camera](https://developer.android.com/media/camera/camera2/multi-camera) and the
+[API reference](https://developer.android.com/reference/android/hardware/camera2) set the rules:
+manual control, RAW and reprocessing are each optional, per lens. Affects D2.
+
+## R3 CameraX
+[Release notes](https://developer.android.com/jetpack/androidx/releases/camera): 1.7.0 is stable.
+Its zero-shutter-lag mode needs private reprocessing and does not work with flash or video. Affects D1.
+
+## R4 Open Food Facts
+[API documentation](https://openfoodfacts.github.io/openfoodfacts-server/api/): 15 product reads a
+minute per address, and bans for going over. The brief assumed far more room. Tagged with
+Indonesia: 9,516 foods, 501 beauty products and 267 other products, so food may be found and most
+household goods will not. Affects D10.
+
+## R5 UPCitemdb
+[Trial plan](https://www.upcitemdb.com): 100 lookups a day, and it did not know a common Indonesian
+water bottle that Open Food Facts did. Not used.
+
+## R6 ML Kit
+[Barcodes](https://developers.google.com/ml-kit/vision/barcode-scanning/android) need about two
+pixels per bar. [Text](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) is
+one model per script, and only Latin is included here. Affects D8.
+
+## R7 Media3 muxer
+[FragmentedMp4Muxer](https://developer.android.com/reference/androidx/media3/muxer/FragmentedMp4Muxer)
+is the alternative, but fragmented files open in fewer editors. The one-second index update of
+`Mp4Muxer` was read in the 1.11.2 source and then confirmed by a test. Affects D6.

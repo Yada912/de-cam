@@ -1,0 +1,53 @@
+# Decisions
+
+Each entry says what was chosen, why, and what would change it.
+
+## D1 Camera2 directly, not CameraX
+The brief suggests CameraX with Camera2 interop. `CameraEngine` needs its own stream plan, its own
+photo buffer and per-frame manual control, and CameraX wants to own all three. Its photo buffer also
+turns off during video. Cost: phone quirks that CameraX works around are now ours to find.
+Change it if real phones turn out to need many such fixes.
+
+## D2 One camera stream, fanned out on the GPU
+`StreamPlanner` asks for a viewfinder stream and a photo stream, then adds a buffer or RAW only if the
+phone accepts it, and drops back step by step. Preview, video and scanner share one stream.
+
+## D3 Photo buffer in four levels
+`ZslMode`: reprocessed private frames, a YUV ring, the phone's own buffer, then an ordinary fast
+capture. The app picks the best one the phone supports and always knows which one it used.
+`FrameSelector` chooses by time, sharpness, focus and movement.
+
+## D4 Flat profile in the camera's own tone curve
+A log curve applied in a shader comes after the phone has already cut the picture to 8 bits, so it
+only stretches what is left. `FlatCurve` is sent as `TONEMAP_CURVE`, before that cut, with a matching
+LUT for viewing. Phones without a custom tone curve do not get a fake version.
+
+## D5 Shutter angles that respect mains light
+180° at 24 fps flickers under 50 Hz light. 172.8° does not. `ExposureMath` works these out for 50
+and 60 Hz, and the ruler offers them. 50 Hz is the default, as in Indonesia.
+
+## D6 Media3 muxer
+`VideoRecorder` uses Media3's `Mp4Muxer`, which rewrites the file index about once a second. A killed
+app loses about a second. Android's own muxer writes the index at the end and can lose the whole take.
+
+## D7 HEVC only with a hardware encoder
+Software HEVC fell seconds behind at 1080p in testing. H.264 is the fallback. Stopping waits while
+frames still arrive, and does not use a fixed limit, which used to cut off the end.
+
+## D8 Separate budgets for barcodes and text
+Reading text costs many times more than reading a barcode. When both shared one budget, text was so
+slow that its result expired before it could be confirmed. `VisionThrottle` now has one for each.
+
+## D9 SQLite and HttpURLConnection, no Room or Ktor
+One table and one GET request do not justify two libraries and a code generator.
+
+## D10 Open Food Facts through one request
+`product_type=all` makes the service redirect to its beauty, pet or general sister site. One request
+covers all of them. The app allows itself 12 a minute, below the limit of 15, and remembers misses for a day.
+
+## D11 Pro is a denser Snap
+Both modes use the same controls. Switching changes the chrome only and never restarts the camera.
+Changing between photo and video does restart it, because the picture shape changes.
+
+## D12 PolyForm Noncommercial 1.0.0
+Chosen by the owner, and the same as card-scanner.

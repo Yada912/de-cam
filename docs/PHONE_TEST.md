@@ -1,0 +1,13 @@
+# First test on a phone
+
+About ten minutes. The first step matters most, because it decides what Pro can be.
+
+1. Install with `./gradlew :app:installDebug`. Allow camera and microphone.
+2. Settings, then "This phone", then **Copy full audit**. Send that text. It holds no personal data: the model, camera and encoder abilities.
+3. Photo: take five of a moving hand. Is the moment the one you pressed for?
+4. Turn the phone sideways and take a photo and a video. Do both open the right way up?
+5. Video: record one minute with speech and a clap at both ends. Does the sound still match at the end?
+6. Record for ten minutes. Note the heat, and whether the clock or the picture stutters.
+7. Pro: try shutter, ISO, focus and WB. Greyed-out controls say why when tapped.
+8. Scan five things at home, with at least two that are not food.
+9. While recording, swipe the app away from recents. Open the video in the gallery.
