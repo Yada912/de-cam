@@ -1,0 +1,7 @@
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+graphify-out/graph.json linguist-generated
+graphify-out/graph.html linguist-generated
