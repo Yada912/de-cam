@@ -2,6 +2,9 @@ package io.github.yada912.decam.engine
 
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
@@ -22,8 +25,18 @@ import io.github.yada912.decam.core.capability.FeatureState
 import io.github.yada912.decam.core.capability.LensOption
 import io.github.yada912.decam.core.capability.LensPlanner
 import io.github.yada912.decam.core.capability.SessionRequest
+import io.github.yada912.decam.core.capability.StreamRole
+import io.github.yada912.decam.core.capture.CaptureBudget
+import io.github.yada912.decam.core.capture.LongExposureLook
+import io.github.yada912.decam.core.capture.LongExposures
+import io.github.yada912.decam.core.capture.SpeedRamp
 import io.github.yada912.decam.core.color.CubeLut
+import io.github.yada912.decam.core.exposure.IntBounds
+import io.github.yada912.decam.core.exposure.NANOS_PER_SECOND
 import io.github.yada912.decam.core.frame.FrameGeometry
+import io.github.yada912.decam.core.image.JpegTags
+import io.github.yada912.decam.core.pano.Lens
+import io.github.yada912.decam.core.pano.PanoramaKind
 import io.github.yada912.decam.core.product.LookupResult
 import io.github.yada912.decam.core.product.ProductRepository
 import io.github.yada912.decam.core.product.RateLimiter
@@ -35,9 +48,20 @@ import io.github.yada912.decam.core.scan.Detection
 import io.github.yada912.decam.core.scan.DetectionKind
 import io.github.yada912.decam.core.scan.Gtin
 import io.github.yada912.decam.core.scan.GtinResult
+import io.github.yada912.decam.engine.camera.CameraControls
 import io.github.yada912.decam.engine.camera.CameraEngine
 import io.github.yada912.decam.engine.camera.CameraState
+import io.github.yada912.decam.engine.camera.ExifRotation
+import io.github.yada912.decam.engine.camera.ExposureControl
 import io.github.yada912.decam.engine.camera.FocusControl
+import io.github.yada912.decam.engine.camera.PartnerCamera
+import io.github.yada912.decam.engine.capture.LongExposure
+import io.github.yada912.decam.engine.capture.LongExposureState
+import io.github.yada912.decam.engine.capture.MotionTracker
+import io.github.yada912.decam.engine.capture.PanoramaCapture
+import io.github.yada912.decam.engine.capture.PanoramaState
+import io.github.yada912.decam.engine.capture.PhotoEdit
+import io.github.yada912.decam.engine.capture.PhotoProcessor
 import io.github.yada912.decam.engine.diag.CapabilityScanner
 import io.github.yada912.decam.engine.gl.RenderEngine
 import io.github.yada912.decam.engine.product.OpenFactsSource
@@ -46,17 +70,23 @@ import io.github.yada912.decam.engine.record.AudioCapture
 import io.github.yada912.decam.engine.record.AudioMode
 import io.github.yada912.decam.engine.record.MediaStoreOutput
 import io.github.yada912.decam.engine.record.PendingMedia
+import io.github.yada912.decam.engine.record.SoundRecorder
+import io.github.yada912.decam.engine.record.Take
 import io.github.yada912.decam.engine.record.VideoRecorder
 import io.github.yada912.decam.engine.record.VideoSpec
 import io.github.yada912.decam.engine.vision.VisionPipeline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -68,8 +98,11 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
-enum class CaptureMode { PHOTO, VIDEO }
+/** LONG gives the GPU the largest picture it can handle, because long exposures are made from that. */
+enum class CaptureMode { PHOTO, VIDEO, LONG, DUAL }
 
 data class RecordingState(
     val active: Boolean = false,
@@ -77,6 +110,8 @@ data class RecordingState(
     val saving: Boolean = false,
     val seconds: Long = 0,
     val remainingSeconds: Long? = null,
+    /** Real time since the start. It differs from [seconds] in a time-lapse and in slow motion. */
+    val elapsedSeconds: Long = 0,
     val lastSaved: Uri? = null,
     /** Why the last take ended, when the app ended it and not the user. */
     val stoppedBy: StopReason? = null,
@@ -100,6 +135,7 @@ class DeCamSystem(context: Context) {
     val camera = CameraEngine(app, render)
     val vision = VisionPipeline(camera::reportSharpness)
     val audio = AudioCapture(app)
+    val motion = MotionTracker(app)
     private val media = MediaStoreOutput(app)
     private val products = ProductRepository(
         cache = SqliteProductCache(app),
@@ -123,6 +159,24 @@ class DeCamSystem(context: Context) {
     val audioLevels: StateFlow<List<ChannelLevel>> = audio.levels
     val cameraState: StateFlow<CameraState> = camera.state
 
+    private val _panorama = MutableStateFlow<PanoramaState?>(null)
+    val panorama: StateFlow<PanoramaState?> = _panorama.asStateFlow()
+    private val _longExposure = MutableStateFlow<LongExposureState?>(null)
+    val longExposure: StateFlow<LongExposureState?> = _longExposure.asStateFlow()
+    private val _saved = MutableSharedFlow<SavedPhoto>(extraBufferCapacity = 8)
+
+    /** Pictures that finish on their own time: panoramas and long exposures. */
+    val saved: SharedFlow<SavedPhoto> = _saved.asSharedFlow()
+
+    /** True while a second camera is asked for and has not refused. */
+    private val _dual = MutableStateFlow(false)
+    val dual: StateFlow<Boolean> = _dual.asStateFlow()
+
+    /** Space that is never written to. Takes effect at once, also during a recording. */
+    @Volatile
+    var reserveBytes = StorageEstimator.DEFAULT_RESERVE_BYTES
+    private val budget = CaptureBudget()
+
     /** Off means that no barcode ever leaves the phone. */
     @Volatile
     var productLookup = true
@@ -140,10 +194,16 @@ class DeCamSystem(context: Context) {
     private var mode = CaptureMode.PHOTO
     private var videoSize = Dim(1920, 1080)
     private var fps = 30
-    private var recorder: VideoRecorder? = null
+    private var recorder: Take? = null
     private var pending: PendingMedia? = null
     private var guardJob: Job? = null
     private val recordLock = Mutex()
+
+    /** A panorama or long exposure in progress. It finishes itself, and [finish] ends it early. */
+    private class Session(val previous: CameraControls, val finish: suspend () -> SavedPhoto?, var guard: Job? = null)
+
+    private var session: Session? = null
+    private val sessionLock = Mutex()
 
     @Volatile
     private var foreground = false
@@ -166,8 +226,8 @@ class DeCamSystem(context: Context) {
     fun lenses(facing: Facing = Facing.BACK): List<LensOption> = LensPlanner.lenses(report.cameras, facing)
 
     /** Safe to call at any time. Without a camera permission the state becomes Failed. */
-    fun start(lens: LensOption? = null, mode: CaptureMode = this.mode, size: Dim = videoSize, fps: Int = this.fps) {
-        val chosen = lens ?: _lens.value ?: lenses().firstOrNull { it.zoomRatio == 1f } ?: lenses(Facing.FRONT).firstOrNull() ?: return
+    fun start(lens: LensOption? = null, mode: CaptureMode = this.mode, size: Dim = videoSize, fps: Int = this.fps, alone: Boolean = false) {
+        val chosen = lens ?: _lens.value ?: LensPlanner.main(report.cameras, Facing.BACK) ?: LensPlanner.main(report.cameras, Facing.FRONT) ?: return
         val caps = capsOf(chosen) ?: return
         foreground = true
         this.mode = mode
@@ -181,13 +241,46 @@ class DeCamSystem(context: Context) {
             camera.setControls { it.copy(zoomRatio = chosen.zoomRatio) }
             return
         }
-        val viewfinder = if (mode == CaptureMode.VIDEO) size else Dim(1440, 1080)
-        camera.open(chosen, caps, SessionRequest(viewfinder, mode == CaptureMode.VIDEO, raw = caps.has("RAW"), fps.toDouble()), report.totalRamMb)
+        val request = when (mode) {
+            CaptureMode.VIDEO -> SessionRequest(size, video = true, raw = caps.has("RAW"), fps = fps.toDouble())
+            CaptureMode.PHOTO -> SessionRequest(Dim(1440, 1080), raw = caps.has("RAW"), fps = fps.toDouble())
+            CaptureMode.LONG -> SessionRequest(longSize(), fps = 15.0, still = false)
+            CaptureMode.DUAL -> SessionRequest(Dim(1920, 1080), video = true, fps = 30.0, still = false)
+        }
+        render.removeSecondInput()
+        val partner = if (mode == CaptureMode.DUAL && !alone) partner(caps) else null
+        _dual.value = partner != null
+        camera.open(chosen, caps, request, report.totalRamMb, partner)
+    }
+
+    private fun partner(first: CameraCaps): PartnerCamera? {
+        val other = LensPlanner.main(report.cameras, if (first.facing == Facing.FRONT) Facing.BACK else Facing.FRONT)?.let(::capsOf) ?: return null
+        return PartnerCamera(app, other, { render.prepareSecondInput(it.width, it.height, other.sensorOrientation) }) { reason ->
+            Log.w(TAG, "second camera: $reason")
+            scope.launch {
+                _dual.value = false
+                _saved.emit(SavedPhoto(null, "$reason. Only one camera is recording."))
+                render.removeSecondInput()
+                // Asking for two can cost the first one as well.
+                delay(500)
+                if (camera.state.value is CameraState.Failed && foreground && mode == CaptureMode.DUAL) start(alone = true)
+            }
+        }
+    }
+
+    /** Sound needs no camera, so it is switched off to save the battery. False means there is no microphone. */
+    suspend fun startSoundOnly(): Boolean {
+        foreground = true
+        _dual.value = false
+        camera.close()
+        return withContext(Dispatchers.IO) { audio.start() }
     }
 
     suspend fun stop() {
         foreground = false
         if (_recording.value.active) stopRecording(StopReason.BACKGROUNDED)
+        finishCapture()
+        motion.stop()
         audio.stop()
         camera.close()
     }
@@ -196,15 +289,220 @@ class DeCamSystem(context: Context) {
 
     fun setLut(lut: CubeLut?) = render.setLut(lut)
 
-    suspend fun takePhoto(deviceRotation: Int, dng: Boolean = false): SavedPhoto {
-        val photo = camera.takePhoto(deviceRotation, dng)
+    /** [keepOriginal] also saves the picture as the camera made it, when [edit] changes anything. */
+    suspend fun takePhoto(
+        deviceRotation: Int, dng: Boolean = false, edit: PhotoEdit = PhotoEdit(), keepOriginal: Boolean = false, exposure: ExposureControl? = null,
+    ): SavedPhoto {
+        if (freeBytes() <= reserveBytes) return SavedPhoto(null, "The storage is full up to the space you keep free")
+        camera.jpegQuality = edit.quality
+        val photo = camera.takePhoto(deviceRotation, dng, exposure)
         return withContext(Dispatchers.IO) {
             val name = "DECAM_${stamp()}"
             photo.dng?.let { media.save("$name.dng", "image/x-adobe-dng", it) }
-            val uri = photo.jpeg?.let { media.save("$name.jpg", "image/jpeg", it) }
-            SavedPhoto(uri, photo.dngError?.let { "This camera could not make a DNG: $it" })
+            val original = photo.jpeg ?: return@withContext SavedPhoto(null, "The camera returned no picture")
+            var warning = photo.dngError?.let { "This camera could not make a DNG: $it" }
+            // A photo that cannot be styled is still a photo. Running out of memory is an Error, not an Exception.
+            val edited = if (edit.changesNothing) null else runCatching { PhotoProcessor.edit(original, edit) }
+                .onFailure { warning = "Saved without its style or shape: ${it.message}" }.getOrNull()
+            if (edited != null && keepOriginal) media.save("${name}_original.jpg", "image/jpeg", original)
+            val file = edited ?: original
+            stillPixels()?.let { budget.onPhoto(file.size.toLong() + if (edited != null && keepOriginal) original.size else 0, it) }
+            SavedPhoto(media.save("$name.jpg", "image/jpeg", file), warning)
         }
     }
+
+    /**
+     * The same picture at several brightnesses, darkest first. [stops] is the distance between them.
+     * With manual exposure each photo gets its own shutter time. Without it the phone is asked for a
+     * brightness and needs a moment to follow.
+     */
+    suspend fun takeBracket(deviceRotation: Int, frames: Int, stops: Float, dng: Boolean = false, edit: PhotoEdit = PhotoEdit()): List<SavedPhoto> {
+        val offsets = (0 until frames).map { (it - frames / 2) * stops }
+        val now = camera.telemetry.value
+        val ns = now?.exposureNs
+        val iso = now?.iso
+        if (_features.value[Feature.MANUAL_EXPOSURE]?.usable == true && ns != null && iso != null) {
+            val longest = caps?.exposureNsMax ?: ns
+            return offsets.map { ev ->
+                val wanted = ns * 2.0.pow(ev.toDouble())
+                val time = wanted.coerceAtMost(longest.toDouble())
+                takePhoto(deviceRotation, dng, edit, exposure = ExposureControl.Exact(time.toLong(), (iso * wanted / time).toInt()))
+            }
+        }
+        val step = caps?.evStepSize?.takeIf { it > 0 && (caps?.evSteps ?: 0) > 0 } ?: return listOf(takePhoto(deviceRotation, dng, edit))
+        val before = camera.controls.value
+        try {
+            return offsets.map { ev ->
+                camera.setControls { it.copy(exposure = ExposureControl.Auto((ev / step).roundToInt())) }
+                delay(EV_SETTLE_MS)
+                takePhoto(deviceRotation, dng, edit)
+            }
+        } finally {
+            camera.setControls { it.copy(exposure = before.exposure) }
+        }
+    }
+
+    /** Sweeps stop by themselves after [sweepDegrees], spheres after their last dot. */
+    suspend fun startPanorama(kind: PanoramaKind, sweepDegrees: Int = 360, size: String = "auto", edit: PhotoEdit = PhotoEdit()): String? = sessionLock.withLock {
+        val problem = _features.value[Feature.PANORAMA]?.takeIf { !it.usable }?.reason
+        val lens = panoramaLens()
+        if (session != null || problem != null || lens == null) return@withLock problem ?: if (session == null) "The camera is not ready yet" else null
+        motion.start()
+        val before = camera.controls.value
+        // Frames that will be joined must agree on brightness, colour and focus.
+        camera.setControls { it.copy(exposure = hold(it.exposure), focus = held(it.focus), whiteBalanceLocked = true) }
+        delay(LOCK_SETTLE_MS)
+        val capture = try {
+            PanoramaCapture(
+                render, kind, lens, panoramaPixels(size), sweepDegrees.toDouble(),
+                orientationAt = { ns -> motion.at(ns + (camera.telemetry.value?.exposureNs ?: 0) / 2) },
+                onProgress = { _panorama.value = it },
+                onMeasured = { scale ->
+                    Log.i(TAG, "the lens is ${"%.2f".format(java.util.Locale.US, scale)} times as long as the phone says, ${"%.3f".format(java.util.Locale.US, lens.focalPx * scale / lens.width)} of the width")
+                    caps?.let { lensScale[it.id] = (lensScale[it.id] ?: 1.0) * scale }
+                },
+                onDue = { scope.launch { finishCapture() } },
+            )
+        } catch (e: Exception) {
+            restore(before)
+            return@withLock "The panorama did not start: ${e.message}"
+        }
+        _panorama.value = PanoramaState(kind, lens = lens)
+        begin(before) {
+            val done = capture.finish()
+            Log.i(TAG, "panorama corrections ${capture.corrections}")
+            _panorama.value = null
+            if (done == null) SavedPhoto(null, "Nothing was captured. Turn slowly and keep the phone level.")
+            else savePicture(done.bitmap, edit, if (kind == PanoramaKind.SPHERE) "SPHERE" else "PANO", JpegTags.sphere(done.crop))
+        }
+        null
+    }
+
+    /**
+     * Gathers light for [seconds], from a tenth of a second up to 12 hours. Returns a reason when it
+     * cannot start. The picture arrives through [saved], also when it is ended early.
+     */
+    suspend fun startLongExposure(seconds: Double, look: LongExposureLook, ev: Float, deviceRotation: Int, edit: PhotoEdit = PhotoEdit()): String? = sessionLock.withLock {
+        if (session != null) return@withLock null
+        val running = camera.state.value as? CameraState.Running ?: return@withLock "The camera is not ready yet"
+        val size = running.plan.size(StreamRole.VIEWFINDER)!!
+        val c = caps ?: return@withLock null
+        val now = camera.telemetry.value
+        val before = camera.controls.value
+        val manual = _features.value[Feature.MANUAL_EXPOSURE]?.usable == true
+        val plan = LongExposures.plan(
+            (seconds * NANOS_PER_SECOND).toLong(), now?.exposureNs?.takeIf { manual }, now?.iso, c.exposureNsMax,
+            if (manual) IntBounds(c.isoMin!!, c.isoMax!!) else null,
+        )
+        camera.setControls {
+            val exposure = if (plan.frameExposureNs != null) ExposureControl.Exact(plan.frameExposureNs!!, plan.iso!!) else hold(it.exposure)
+            it.copy(exposure = exposure, focus = held(it.focus), whiteBalanceLocked = true)
+        }
+        // Frames already on their way still have the old exposure.
+        delay(LOCK_SETTLE_MS + (plan.frameExposureNs ?: 0) / 1_000_000 * 2)
+        val turned = c.sensorOrientation % 180 != 0
+        val exposure = try {
+            LongExposure(
+                render, if (turned) size.height else size.width, if (turned) size.width else size.height, look, plan,
+                exposureNs = { camera.telemetry.value?.exposureNs ?: plan.frameExposureNs ?: 0 },
+                onProgress = { _longExposure.value = it },
+                onDue = { scope.launch { finishCapture() } },
+            )
+        } catch (e: Exception) {
+            restore(before)
+            return@withLock "The exposure did not start: ${e.message}"
+        }
+        _longExposure.value = LongExposureState(0.0, seconds, 0, 0.0)
+        begin(before) {
+            val picture = exposure.finish(ev)
+            _longExposure.value = null
+            if (picture == null) SavedPhoto(null, "No light was gathered")
+            // The picture stands upright for a phone held upright. A turned phone is noted in the tag.
+            else savePicture(picture, edit, "LONG", JpegTags.orientation(ExifRotation.tag(deviceRotation)))
+        }
+        null
+    }
+
+    /** Ends a panorama or long exposure and keeps what there is. Does nothing when none is running. */
+    suspend fun finishCapture() = sessionLock.withLock {
+        val s = session ?: return@withLock
+        session = null
+        withContext(NonCancellable + Dispatchers.Default) {
+            val result = runCatching { s.finish() }.getOrElse { SavedPhoto(null, "The picture could not be saved: ${it.message}") }
+            restore(s.previous)
+            applyLoadPolicy()
+            if (result != null) _saved.emit(result)
+        }
+        s.guard?.cancel()
+    }
+
+    private fun begin(before: CameraControls, finish: suspend () -> SavedPhoto?) {
+        val s = Session(before, finish)
+        session = s
+        applyLoadPolicy()
+        s.guard = scope.launch {
+            while (isActive) {
+                delay(2_000)
+                val (battery, charging) = battery()
+                val reason = RecordingGuard.stopReason(freeBytes(), reserveBytes, battery, charging, thermal, foreground) ?: continue
+                Log.i(TAG, "capture ended by $reason")
+                scope.launch { finishCapture() } // Not from here: finishing cancels this job.
+                return@launch
+            }
+        }
+    }
+
+    private fun restore(before: CameraControls) =
+        camera.setControls { it.copy(exposure = before.exposure, focus = before.focus, whiteBalanceLocked = before.whiteBalanceLocked) }
+
+    private fun hold(e: ExposureControl) = if (e is ExposureControl.Auto) e.copy(locked = true) else e
+
+    private fun held(f: FocusControl) = if (f is FocusControl.Manual) f else FocusControl.Held
+
+    private fun savePicture(bitmap: Bitmap, edit: PhotoEdit, kind: String, vararg tags: ByteArray): SavedPhoto = try {
+        PhotoProcessor.style(bitmap, edit.style)
+        SavedPhoto(media.save("DECAM_${kind}_${stamp()}.jpg", "image/jpeg", PhotoProcessor.encode(bitmap, edit.quality, *tags)))
+    } finally {
+        bitmap.recycle()
+    }
+
+    /** How the frames of the open camera see the world, or null when the phone does not say. */
+    /** What earlier panoramas found out about lenses that are not what the phone says, by camera. */
+    private val lensScale = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
+    internal fun panoramaLens(): Lens? {
+        val size = (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.VIEWFINDER) ?: return null
+        val c = caps ?: return null
+        val focal = (c.focalLengthMm ?: return null) / (c.sensorWidthMm ?: return null) * size.width * camera.controls.value.zoomRatio * (lensScale[c.id] ?: 1.0)
+        // The stitcher gains nothing from more than this, and a sweep has to keep up with the hand.
+        val scale = minOf(1.0, 1440.0 / size.width)
+        val long = (size.width * scale).toInt()
+        val short = (size.height * scale).toInt()
+        return if (c.sensorOrientation % 180 != 0) Lens(focal * scale, short, long) else Lens(focal * scale, long, short)
+    }
+
+    private fun panoramaPixels(size: String): Long {
+        val auto = if (report.totalRamMb < 3_500) 8_400_000L else if (report.totalRamMb < 7_000) 18_900_000L else 33_600_000L
+        return when (size) {
+            "small" -> 8_400_000L
+            "large" -> auto * 2
+            else -> auto
+        }
+    }
+
+    private fun longSize() = if (report.totalRamMb < 3_500) Dim(2048, 1536) else if (report.totalRamMb < 7_000) Dim(2592, 1944) else Dim(3264, 2448)
+
+    private fun stillPixels(): Long? = (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.STILL_JPEG)?.pixels
+
+    /** About how many more photos fit, or null while the camera is closed. */
+    fun photosLeft(quality: Int, dng: Boolean, copies: Int = 1): Long? {
+        val pixels = stillPixels() ?: return null
+        val raw = if (dng) (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.RAW) else null
+        return budget.photosLeft(freeBytes(), reserveBytes, budget.photoBytes(pixels, quality, raw, copies))
+    }
+
+    /** Call when the quality, shape or style changes, because the sizes learned so far no longer apply. */
+    fun forgetPhotoSizes() = budget.reset()
 
     /** Focus and meter where the user tapped, 0..1 from the top left of the upright picture. */
     fun focusAt(x: Float, y: Float) {
@@ -213,13 +511,20 @@ class DeCamSystem(context: Context) {
         camera.setControls { it.copy(focus = FocusControl.Point(sx, sy)) }
     }
 
-    /** [deviceRotation] is how the phone is held, as in [takePhoto]. It sets which way up the video plays. */
-    suspend fun startRecording(spec: VideoSpec, deviceRotation: Int = 0) = recordLock.withLock {
-        if (_recording.value.active) return@withLock
+    /**
+     * [deviceRotation] is how the phone is held, as in [takePhoto]. It sets which way up the video plays.
+     * A [speed] above 1 makes a time-lapse and below 1 slow motion. Both are silent.
+     */
+    suspend fun startRecording(spec: VideoSpec, deviceRotation: Int = 0, speed: Double = 1.0) = recordLock.withLock {
+        if (_recording.value.active || session != null) return@withLock
+        if (freeBytes() <= reserveBytes) {
+            _recording.value = RecordingState(error = "The storage is full up to the space you keep free")
+            return@withLock
+        }
         withContext(Dispatchers.IO) {
             var file: PendingMedia? = null
             try {
-                val sound = spec.audio != AudioMode.NONE && audio.start()
+                val sound = spec.audio != AudioMode.NONE && speed == 1.0 && audio.start()
                 val sensor = caps?.sensorOrientation ?: 90
                 // Android mirrors the front camera on its way to the GPU, so both cameras turn the same way here.
                 val turn = sensor + deviceRotation
@@ -229,16 +534,48 @@ class DeCamSystem(context: Context) {
                 val r = VideoRecorder(actual, file.stream)
                 r.start()
                 // The picture arrives upright. The encoder wants it lying down, as the sensor sees it.
-                render.setEncoder(r.inputSurface, (360 - sensor) % 360, r::videoTimeNs)
+                val ramp = if (speed == 1.0) null else SpeedRamp(speed)
+                render.setEncoder(r.inputSurface, (360 - sensor) % 360) { ns ->
+                    if (ramp == null) r.videoTimeNs(ns) else ramp.map(ns)?.let(r::videoTimeNs)
+                }
                 if (sound) audio.sink = r::audioSamples
                 pending = file
                 recorder = r
                 _recording.value = RecordingState(active = true)
                 applyLoadPolicy()
-                guardJob = scope.launch { guard(r, spec) }
+                val audioRate = if (actual.audio == AudioMode.NONE) 0 else actual.audioBitrate
+                guardJob = scope.launch { guard(r, actual.bitrate.toLong() + audioRate) }
             } catch (e: Exception) {
                 render.setEncoder(null)
                 audio.sink = null
+                file?.discard()
+                _recording.value = RecordingState(error = "Recording did not start: ${e.message}")
+            }
+        }
+    }
+
+    /** Records the microphone alone, in the format from the sound settings. */
+    suspend fun startSoundRecording() = recordLock.withLock {
+        if (_recording.value.active || session != null) return@withLock
+        if (freeBytes() <= reserveBytes) {
+            _recording.value = RecordingState(error = "The storage is full up to the space you keep free")
+            return@withLock
+        }
+        withContext(Dispatchers.IO) {
+            var file: PendingMedia? = null
+            try {
+                check(audio.start()) { "no microphone, or no permission to use it" }
+                val format = audio.config.format
+                file = if (format == "m4a") media.create("DECAM_${stamp()}.m4a", "audio/mp4") else media.create("DECAM_${stamp()}.wav", "audio/x-wav")
+                val r = SoundRecorder(format, audio.channels, file.stream)
+                audio.soundSink = r::sound
+                pending = file
+                recorder = r
+                _recording.value = RecordingState(active = true)
+                applyLoadPolicy()
+                guardJob = scope.launch { guard(r, SoundRecorder.bitrate(format, audio.channels).toLong()) }
+            } catch (e: Exception) {
+                audio.soundSink = null
                 file?.discard()
                 _recording.value = RecordingState(error = "Recording did not start: ${e.message}")
             }
@@ -255,14 +592,15 @@ class DeCamSystem(context: Context) {
             _recording.value = _recording.value.copy(saving = true)
             render.setEncoder(null)
             audio.sink = null
+            audio.soundSink = null
             val clean = r.stop()
-            val kept = r.progress.videoFrames > 0
+            val kept = r.progress.frames > 0
             val uri = if (kept) file?.publish() else null.also { file?.discard() }
             _recording.value = RecordingState(
                 seconds = r.progress.durationUs / 1_000_000,
                 lastSaved = uri,
                 stoppedBy = reason,
-                error = r.failure?.let { "Recording was cut short: ${it.message}" } 
+                error = r.failure?.let { "Recording was cut short: ${it.message}" }
                     ?: if (!kept) "Nothing was recorded" else if (!clean) "The end of this recording may be missing" else null,
             )
             applyLoadPolicy()
@@ -272,28 +610,31 @@ class DeCamSystem(context: Context) {
     }
 
     /** Twice a second: updates the clock and remaining time, and ends the take before the phone does. */
-    private suspend fun guard(r: VideoRecorder, spec: VideoSpec) {
-        val estimator = StorageEstimator(spec.bitrate.toLong() + spec.audioBitrate)
+    private suspend fun guard(r: Take, bitrate: Long) {
+        val estimator = StorageEstimator(bitrate, reserveBytes)
+        val started = SystemClock.elapsedRealtime()
         while (scope.isActive) {
             delay(500)
             val free = freeBytes()
             val p = r.progress
             estimator.onProgress(p.bytes, p.durationUs)
             val (battery, charging) = battery()
-            val reason = RecordingGuard.stopReason(free, StorageEstimator.DEFAULT_RESERVE_BYTES, battery, charging, thermal, foreground)
+            val reason = RecordingGuard.stopReason(free, reserveBytes, battery, charging, thermal, foreground)
             if (reason != null || r.failure != null) {
                 scope.launch { stopRecording(reason) } // Not from here: stopping cancels this job.
                 return
             }
             if (_recording.value.saving) return
-            _recording.value = _recording.value.copy(seconds = p.durationUs / 1_000_000, remainingSeconds = estimator.remainingSeconds(free))
+            _recording.value = _recording.value.copy(seconds = p.durationUs / 1_000_000, remainingSeconds = estimator.remainingSeconds(free),
+                elapsedSeconds = (SystemClock.elapsedRealtime() - started) / 1000,
+            )
         }
     }
 
-    fun remainingSeconds(bitrate: Int): Long = StorageEstimator(bitrate.toLong()).remainingSeconds(freeBytes())
+    fun remainingSeconds(bitrate: Int): Long = StorageEstimator(bitrate.toLong(), reserveBytes).remainingSeconds(freeBytes())
 
     private fun applyLoadPolicy() {
-        val policy = RecordingGuard.loadPolicy(thermal, _recording.value.active)
+        val policy = RecordingGuard.loadPolicy(thermal, _recording.value.active || session != null)
         vision.throttle.thermalFactor = policy.visionFactor
         vision.textThrottle.thermalFactor = policy.visionFactor
         render.settings = render.settings.copy(scopeEveryNthFrame = policy.scopeEveryNthFrame)
@@ -332,8 +673,17 @@ class DeCamSystem(context: Context) {
 
     private fun stamp() = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
+    private companion object {
+        const val TAG = "DECAM"
+
+        /** Long enough for a phone to show a new exposure compensation in its frames. */
+        const val EV_SETTLE_MS = 700L
+        const val LOCK_SETTLE_MS = 250L
+    }
+
     suspend fun release() {
         stop()
+        audio.release()
         camera.release()
         render.release()
         vision.release()

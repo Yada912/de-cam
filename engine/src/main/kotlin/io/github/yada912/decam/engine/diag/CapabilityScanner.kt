@@ -57,6 +57,8 @@ class CapabilityScanner(private val context: Context) {
             encoders = encoders(),
             gpu = gpu,
             warnings = warnings.toList(),
+            gyroscope = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_GYROSCOPE),
+            concurrentCameras = if (Build.VERSION.SDK_INT < 30) emptyList() else runCatching { manager.concurrentCameraIds.map { it.toList() } }.getOrDefault(emptyList()),
         )
     }
 

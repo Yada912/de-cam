@@ -19,6 +19,8 @@ data class SessionRequest(
     val video: Boolean = false,
     val raw: Boolean = false,
     val fps: Double = 30.0,
+    /** False when every picture comes from the GPU stream, which can then be as large as the camera allows. */
+    val still: Boolean = true,
 )
 
 /**
@@ -51,6 +53,7 @@ object StreamPlanner {
             ?.let { PlannedStream(StreamRole.ZSL_RING, it) }
 
         return buildList {
+            if (!request.still) add(SessionPlan(listOf(viewfinder), ZslMode.FAST_CAPTURE))
             if (ring != null && raw != null) add(SessionPlan(listOfNotNull(viewfinder, jpeg, ring, raw), zsl))
             if (raw != null) add(SessionPlan(listOfNotNull(viewfinder, jpeg, raw), fallbackZsl))
             if (ring != null) add(SessionPlan(listOfNotNull(viewfinder, jpeg, ring), zsl))
@@ -94,6 +97,9 @@ object LensPlanner {
 
     /** Phones list 2 MP depth and macro sensors as cameras. They are not worth a pill. */
     private const val MIN_USEFUL_MEGAPIXELS = 4.0
+
+    fun main(cameras: List<CameraCaps>, facing: Facing): LensOption? =
+        lenses(cameras, facing).let { all -> all.firstOrNull { it.zoomRatio == 1f } ?: all.firstOrNull() }
 
     fun lenses(cameras: List<CameraCaps>, facing: Facing): List<LensOption> {
         val openable = cameras.filter { it.facing == facing && it.logicalParentId == null && it.has("BACKWARD_COMPATIBLE") }

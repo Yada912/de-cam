@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +47,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import io.github.yada912.decam.CameraModel
+import io.github.yada912.decam.Tab
+import io.github.yada912.decam.core.config.CaptureConfig
 import io.github.yada912.decam.core.config.HudConfig
+import io.github.yada912.decam.core.config.HudConfigCodec
+import io.github.yada912.decam.core.monitor.MonitorKind
+import io.github.yada912.decam.core.monitor.MonitorLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,11 +89,69 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Toggle("Left-handed", config.layout.leftHanded) { v -> set { it.copy(layout = it.layout.copy(leftHanded = v)) } }
         }
         Section("Monitoring") {
-            Choice(listOf("off", "histogram", "parade"), config.monitoring.scope) { v -> set { it.copy(monitoring = it.monitoring.copy(scope = v)) } }
+            Text("Small screens over the Pro viewfinder", style = hud.label, color = hud.dim)
+            Many(MonitorKind.entries.map { it.id to it.label }, config.monitoring.screens) { v -> set { it.copy(monitoring = it.monitoring.copy(screens = v)) } }
+            Choice(MonitorLayout.SIZES.keys.toList(), config.monitoring.screenSize) { v -> set { it.copy(monitoring = it.monitoring.copy(screenSize = v)) } }
+            Choice(listOf("top", "bottom"), config.monitoring.screenPosition) { v -> set { it.copy(monitoring = it.monitoring.copy(screenPosition = v)) } }
+            Range("Zoom screen", config.monitoring.zoom, 2f..10f) { v -> set { it.copy(monitoring = it.monitoring.copy(zoom = v)) } }
+            Range("Black counts as lost below", config.monitoring.clipLowIre, 0f..20f) { v -> set { it.copy(monitoring = it.monitoring.copy(clipLowIre = v)) } }
+            Range("White counts as lost above", config.monitoring.clipHighIre, 80f..100f) { v -> set { it.copy(monitoring = it.monitoring.copy(clipHighIre = v)) } }
+            Range("Zebra from", config.monitoring.zebraLowIre, 0f..90f) { v -> set { it.copy(monitoring = it.monitoring.copy(zebraLowIre = minOf(v, it.monitoring.zebraHighIre - 1))) } }
+            Range("Zebra to", config.monitoring.zebraHighIre, 10f..109f) { v -> set { it.copy(monitoring = it.monitoring.copy(zebraHighIre = maxOf(v, it.monitoring.zebraLowIre + 1))) } }
+            Toggle("Centre mark", config.monitoring.crosshair) { v -> set { it.copy(monitoring = it.monitoring.copy(crosshair = v)) } }
+            Text("Wide lens adapter stretch", style = hud.label, color = hud.dim)
             Choice(listOf("1.0", "1.33", "1.55"), "%.2f".format(Locale.US, config.monitoring.desqueeze).let { if (it == "1.00") "1.0" else it }) { v ->
                 set { it.copy(monitoring = it.monitoring.copy(desqueeze = v.toFloat())) }
             }
             Range("Peaking threshold", config.monitoring.peakingThreshold, 0.01f..0.5f) { v -> set { it.copy(monitoring = it.monitoring.copy(peakingThreshold = v)) } }
+        }
+        Section("Modes") {
+            Text("Shown in the strip under the shutter", style = hud.label, color = hud.dim)
+            Many(Tab.entries.map { it.id to it.label }, config.layout.modes) { v -> if (v.isNotEmpty()) set { it.copy(layout = it.layout.copy(modes = v)) } }
+        }
+        Section("Buttons") {
+            Text("Top bar in Snap", style = hud.label, color = hud.dim)
+            Many(listOf("flash", "style", "aspect", "ev", "timer", "storage", "audio").map { it to name(it) }, config.layout.snapPills) { v -> set { it.copy(layout = it.layout.copy(snapPills = v)) } }
+            Text("Top bar in Pro", style = hud.label, color = hud.dim)
+            Many(listOf("fps", "shutter", "lens", "iso", "wb", "codec", "storage").map { it to name(it) }, config.layout.proPills) { v -> set { it.copy(layout = it.layout.copy(proPills = v)) } }
+            Text("Tools in Pro", style = hud.label, color = hud.dim)
+            Many(HudConfigCodec.DECK.map { it to name(it) }, config.layout.proDeck) { v -> set { it.copy(layout = it.layout.copy(proDeck = v)) } }
+        }
+        Section("Photos") {
+            fun capture(change: (CaptureConfig) -> CaptureConfig) = set { it.copy(capture = change(it.capture)) }
+            val c = config.capture
+            Choice(HudConfigCodec.ASPECTS.keys.toList(), c.aspect) { v -> capture { it.copy(aspect = v) } }
+            Range("JPEG quality", c.jpegQuality.toFloat(), 50f..100f, whole = true) { v -> capture { it.copy(jpegQuality = v.toInt()) } }
+            Range("Self-timer, seconds", c.timerSeconds.toFloat(), 0f..60f, whole = true) { v -> capture { it.copy(timerSeconds = v.toInt()) } }
+            Range("Bracket step, stops", c.bracketStops, 0.3f..4f) { v -> capture { it.copy(bracketStops = v) } }
+            Choice(listOf("3 photos", "5 photos"), "${c.bracketFrames} photos") { v -> capture { it.copy(bracketFrames = v.take(1).toInt()) } }
+            Toggle("Use the style in Pro too", config.style.inPro) { v -> set { it.copy(style = it.style.copy(inPro = v)) } }
+            Toggle("Also keep the photo without its style", config.style.keepOriginal) { v -> set { it.copy(style = it.style.copy(keepOriginal = v)) } }
+        }
+        Section("Long exposure, panorama and speed") {
+            fun capture(change: (CaptureConfig) -> CaptureConfig) = set { it.copy(capture = change(it.capture)) }
+            val c = config.capture
+            Range("Extra light in long exposures, stops", c.longEv, -4f..4f) { v -> capture { it.copy(longEv = v) } }
+            Range("Longest sweep, degrees", c.sweepDegrees.toFloat(), 60f..360f, whole = true) { v -> capture { it.copy(sweepDegrees = v.toInt()) } }
+            Text("Panorama size", style = hud.label, color = hud.dim)
+            Choice(listOf("small", "auto", "large"), c.panoramaSize) { v -> capture { it.copy(panoramaSize = v) } }
+            Range("Time-lapse speed", c.lapseSpeed.toFloat(), 2f..900f, whole = true) { v -> capture { it.copy(lapseSpeed = v.toInt()) } }
+            Range("Slow motion speed", c.slowSpeed, 0.4f..1f) { v -> capture { it.copy(slowSpeed = v) } }
+        }
+        Section("Two cameras") {
+            Choice(listOf("corner", "split"), config.dual.layout) { v -> set { it.copy(dual = it.dual.copy(layout = v)) } }
+            Range("Small window", config.dual.size, 0.2f..0.45f) { v -> set { it.copy(dual = it.dual.copy(size = v)) } }
+        }
+        Section("Sound") {
+            Text("The equaliser, gain and microphone are in the Audio tab, and apply to video as well.", style = hud.label, color = hud.dim)
+            Toggle("Limiter", config.audio.limiter) { v -> set { it.copy(audio = it.audio.copy(limiter = v)) } }
+            Toggle("Remove mains hum", config.audio.removeHum) { v -> set { it.copy(audio = it.audio.copy(removeHum = v)) } }
+            Choice(listOf("50 Hz", "60 Hz"), "${config.behavior.mainsHz} Hz") { v -> set { it.copy(behavior = it.behavior.copy(mainsHz = v.take(2).toInt())) } }
+            Text("The mains frequency also sets the shutter angles that do not flicker.", style = hud.label, color = hud.dim)
+        }
+        Section("Storage") {
+            Range("Always keep free, MB", config.storage.reserveMb.toFloat(), 100f..20_000f, whole = true) { v -> set { it.copy(storage = it.storage.copy(reserveMb = v.toInt())) } }
+            Text("The photos and time left in the top bar already leave this out.", style = hud.label, color = hud.dim)
         }
         Section("Behaviour") {
             Choice(listOf("snap", "pro"), config.behavior.startupMode) { v -> set { it.copy(behavior = it.behavior.copy(startupMode = v)) } }
@@ -111,13 +175,13 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Range(name: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+private fun Range(name: String, value: Float, range: ClosedFloatingPointRange<Float>, whole: Boolean = false, onChange: (Float) -> Unit) {
     val hud = LocalHud.current
     var shown by remember(value) { mutableFloatStateOf(value) }
     Column {
         Row {
             Text(name, Modifier.weight(1f), style = hud.body)
-            Text("%.2f".format(Locale.US, shown), style = hud.number, color = hud.dim)
+            Text(if (whole) "${shown.toInt()}" else "%.2f".format(Locale.US, shown), style = hud.number, color = hud.dim)
         }
         // Saved when the finger lifts, so that a drag is one file write and not a hundred.
         Slider(
@@ -147,6 +211,25 @@ private fun Choice(options: List<String>, value: String, onChange: (String) -> U
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         options.forEach { Pill(it, { onChange(it) }, active = it == value) }
     }
+}
+
+/** Any number of choices. New ones go to the end, so taking out and putting back changes the order. */
+@Composable
+private fun Many(options: List<Pair<String, String>>, chosen: List<String>, onChange: (List<String>) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (id, label) -> Pill(label, { onChange(if (id in chosen) chosen - id else chosen + id) }, active = id in chosen) }
+    }
+}
+
+private fun name(id: String) = when (id) {
+    "ev" -> "Brightness"
+    "storage" -> "Space left"
+    "crosshair" -> "Centre mark"
+    "false_color" -> "False colour"
+    "focus_map" -> "Sharpness"
+    "audio" -> "Sound"
+    "fps", "iso", "lut", "wb" -> id.uppercase()
+    else -> id.replace('_', ' ').replaceFirstChar(Char::uppercase)
 }
 
 @Composable

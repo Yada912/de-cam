@@ -1,7 +1,6 @@
 package io.github.yada912.decam.core
 
 import io.github.yada912.decam.core.audio.LevelMeter
-import io.github.yada912.decam.core.audio.MicGain
 import io.github.yada912.decam.core.config.HudConfig
 import io.github.yada912.decam.core.config.HudConfigCodec
 import io.github.yada912.decam.core.frame.FrameGeometry
@@ -23,8 +22,10 @@ class MediaAndConfigTest {
     fun `remaining time moves from nominal to measured bitrate`() {
         val e = StorageEstimator(80_000_000, reserveBytes = 0)
         assertEquals(100, e.remainingSeconds(1_000_000_000))
-        e.onProgress(50_000_000, 10_000_000) // Really 40 Mbit/s.
+        e.onProgress(300_000_000, 60_000_000) // Really 40 Mbit/s.
         assertEquals(200, e.remainingSeconds(1_000_000_000))
+        e.onProgress(1_000, 60_000_000)
+        assertEquals("a still picture does not promise days", 300, e.remainingSeconds(1_000_000_000))
         assertEquals("1:01:05", StorageEstimator.label(3665))
         assertEquals(0, StorageEstimator(1).remainingSeconds(10))
     }
@@ -60,33 +61,23 @@ class MediaAndConfigTest {
 
     @Test
     fun `meter reads a sine correctly and separates channels`() {
-        val pcm = ShortArray(9600)
-        for (i in 0 until 4800) pcm[i * 2] = (16384 * sin(2 * PI * 1000 * i / 48000)).toInt().toShort()
+        val pcm = FloatArray(9600)
+        for (i in 0 until 4800) pcm[i * 2] = (0.5 * sin(2 * PI * 1000 * i / 48000)).toFloat()
         val (left, right) = LevelMeter(48000, 2).process(pcm)
         assertEquals(-6.02f, left.peakDb, 0.05f)
         assertEquals(-9.03f, left.rmsDb, 0.05f)
         assertEquals(-60f, right.peakDb, 0f)
-        assertTrue(LevelMeter(48000, 1).process(ShortArray(480) { 32767 }).single().clipped)
+        assertTrue(LevelMeter(48000, 1).process(FloatArray(480) { 1f }).single().clipped)
     }
 
     @Test
     fun `peak falls at the documented rate`() {
         val meter = LevelMeter(48000, 1)
-        meter.process(ShortArray(480) { 32767 })
-        var level = meter.process(ShortArray(4800))
-        repeat(4) { level = meter.process(ShortArray(4800)) }
+        meter.process(FloatArray(480) { 1f })
+        var level = meter.process(FloatArray(4800))
+        repeat(4) { level = meter.process(FloatArray(4800)) }
         assertEquals(-10f, level.single().peakDb, 0.1f)
         assertEquals("held peak stays put", 0f, level.single().heldPeakDb, 0.1f)
-    }
-
-    @Test
-    fun `gain is exact when quiet and never wraps when loud`() {
-        val quiet = shortArrayOf(1000, -1000)
-        MicGain.apply(quiet, 2, 6.0206f)
-        assertArrayEquals(shortArrayOf(1999, -1999), quiet)
-        val loud = shortArrayOf(30000, -30000)
-        MicGain.apply(loud, 2, 24f)
-        assertTrue(loud[0] in 30000..32767 && loud[1] in -32768..-30000)
     }
 
     @Test

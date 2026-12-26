@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class Feature {
     MANUAL_EXPOSURE, MANUAL_FOCUS, MANUAL_WHITE_BALANCE, RAW_DNG, FLAT_PROFILE, ZERO_SHUTTER_LAG,
     VIDEO_4K, VIDEO_60FPS, VIDEO_120FPS, HEVC_10BIT, LIVE_SCOPES, LUT_PREVIEW, FLASH, OEM_EXTENSIONS,
+    PANORAMA, LONG_EXPOSURE, SLOW_MOTION, LEVEL, DUAL_CAMERA,
 }
 
 @Serializable
@@ -63,6 +64,16 @@ object FeatureResolver {
         Feature.OEM_EXTENSIONS to
             if (camera.extensions.isNotEmpty()) FeatureState.Available
             else FeatureState.unavailable("The phone maker exposes no camera extensions"),
+        Feature.PANORAMA to panorama(camera, report),
+        Feature.LONG_EXPOSURE to
+            if (manualExposure(camera).usable) FeatureState.Available
+            else FeatureState.degraded("The phone keeps control of the shutter, so light is only gathered part of the time"),
+        Feature.SLOW_MOTION to video(camera, report, Dim(1920, 1080), 60.0).let {
+            if (it.usable) FeatureState.degraded("Half speed, from 60 frames a second") else it
+        },
+        Feature.DUAL_CAMERA to dual(report),
+        Feature.LEVEL to
+            if (report.gyroscope) FeatureState.Available else FeatureState.unavailable("This phone has no gyroscope"),
     )
 
     private fun manualExposure(c: CameraCaps): FeatureState = when {
@@ -88,6 +99,24 @@ object FeatureResolver {
     private fun raw(c: CameraCaps): FeatureState = when {
         !c.has("RAW") || c.rawSizes.isEmpty() -> FeatureState.unavailable("This lens does not provide RAW")
         else -> FeatureState.Available
+    }
+
+    private fun panorama(c: CameraCaps, report: DeviceReport): FeatureState = when {
+        !report.gyroscope -> FeatureState.unavailable("Panoramas need a gyroscope, and this phone has none")
+        c.facing != Facing.BACK -> FeatureState.unavailable("Panoramas use the back camera")
+        c.focalLengthMm == null || c.sensorWidthMm == null -> FeatureState.unavailable("The phone does not say how wide this lens sees")
+        else -> FeatureState.Available
+    }
+
+    private fun dual(report: DeviceReport): FeatureState {
+        val back = LensPlanner.main(report.cameras, Facing.BACK)?.cameraId
+        val front = LensPlanner.main(report.cameras, Facing.FRONT)?.cameraId
+        return when {
+            back == null || front == null -> FeatureState.unavailable("This phone needs a front and a back camera for this")
+            report.concurrentCameras.any { back in it && front in it } -> FeatureState.Available
+            // Some phones can and do not say so. Trying costs a second and undoes itself.
+            else -> FeatureState.degraded("This phone does not promise both cameras at once, so it may refuse")
+        }
     }
 
     private fun flat(c: CameraCaps): FeatureState = when {

@@ -6,6 +6,8 @@ internal data class ShaderKey(
     val lut: Boolean = false,
     val overlays: Boolean = false,
     val monitorAfterLut: Boolean = false,
+    /** For small screens: looks at several points per pixel, so fine detail is not skipped over. */
+    val dense: Boolean = false,
 )
 
 internal object Shaders {
@@ -34,19 +36,30 @@ internal object Shaders {
     """
 
     private const val STYLE = """
-        uniform vec4 uStyle; // contrast, saturation, warmth, strength
+        uniform vec4 uStyle; // tone, colour, warmth, intensity
+        uniform vec2 uGrain; // amount, and a number that changes with every frame
+        // The same maths as PhotoStyle.apply, so a saved photo matches the viewfinder.
         vec3 applyStyle(vec3 c) {
-            float y = luma(c);
-            // The curve bends around middle grey, so exposure looks unchanged.
-            float curved = mix(y, y * y * (3.0 - 2.0 * y), uStyle.x);
-            vec3 toned = c * (curved / max(y, 1e-4));
-            float grey = luma(toned);
-            // Skin sits in a narrow band of hue. Inside it the look is held back.
+            float y = min(luma(c), 1.0);
+            float tone = uStyle.x, color = uStyle.y;
+            float curved = tone < 0.0 ? mix(y, y * y * (3.0 - 2.0 * y) * 0.92, -tone) : mix(y, 1.0 - pow(1.0 - y, 1.5), tone);
             float cb = c.b - y, cr = c.r - y;
             float skin = smoothstep(0.02, 0.08, cr) * smoothstep(0.02, 0.08, -cb) * (1.0 - smoothstep(0.30, 0.45, cr));
-            float amount = uStyle.w * (1.0 - 0.6 * skin);
-            vec3 result = mix(vec3(grey), toned, uStyle.y) + uStyle.z * vec3(0.06, 0.0, -0.06) * (1.0 - grey);
-            return clamp(mix(c, result, amount), 0.0, 1.0);
+            float held = 1.0 - 0.6 * skin * (1.0 + min(color, 0.0));
+            float saturation = color < 0.0 ? 1.0 + color : 1.0 + 0.6 * color;
+            vec3 toned = c * (curved / max(y, 1e-4));
+            vec3 result = vec3(curved) + (toned - curved) * mix(1.0, saturation, held);
+            result += uStyle.z * 0.09 * (1.0 - curved) * held * vec3(1.0, 0.0, -1.0);
+            c = clamp(mix(c, result, uStyle.w), 0.0, 1.0);
+            if (uGrain.x > 0.0) {
+                uvec2 p = uvec2(gl_FragCoord.xy) + uvec2(uint(uGrain.y) * 1973u);
+                uint h = p.x * 374761393u + p.y * 668265263u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                float g = luma(c);
+                c = clamp(c + (float(h & 65535u) / 65535.0 - 0.5) * uGrain.x * 0.9 * g * (1.0 - g), 0.0, 1.0);
+            }
+            return c;
         }
     """
 
@@ -78,8 +91,39 @@ internal object Shaders {
         uniform mat4 uUvMatrixF;
         uniform vec4 uPeaking;     // rgb, threshold. A threshold of 0 or less is off.
         uniform vec2 uZebra;       // low and high IRE. A negative value is off.
-        uniform float uFalseColor; // 0 or 1
+        uniform int uView;         // 0 picture, 1 false colour, 2 clipping, 3 focus map
+        uniform vec2 uClip;        // lowest and highest IRE that still hold detail
+        uniform vec2 uFootprint;   // one drawn pixel, in screen units
         float cameraLuma(vec2 screen) { return luma(texture(uCamera, (uUvMatrixF * vec4(screen, 0.0, 1.0)).xy).rgb); }
+        float edge(vec2 at) {
+            float gx = cameraLuma(at + vec2(uTexel.x, 0.0)) - cameraLuma(at - vec2(uTexel.x, 0.0));
+            float gy = cameraLuma(at + vec2(0.0, uTexel.y)) - cameraLuma(at - vec2(0.0, uTexel.y));
+            return length(vec2(gx, gy));
+        }
+        float strongestEdge() {
+        #ifdef DENSE
+            vec2 q = uFootprint * 0.25;
+            return max(max(edge(vScreen + q), edge(vScreen - q)), max(edge(vScreen + vec2(q.x, -q.y)), edge(vScreen + vec2(-q.x, q.y))));
+        #else
+            return edge(vScreen);
+        #endif
+        }
+        // How sharp the neighbourhood is, from blue for soft to red for sharp.
+        vec3 focusMap(float grey) {
+            vec2 r = max(uTexel * 5.0, uFootprint);
+            float s = edge(vScreen) + edge(vScreen + r) + edge(vScreen - r) + edge(vScreen + vec2(r.x, -r.y)) + edge(vScreen + vec2(-r.x, r.y));
+            float t = clamp(s / 5.0 / max(uPeaking.a, 0.01), 0.0, 1.0);
+            vec3 heat = clamp(vec3(3.0 * t - 1.2, 1.6 - abs(3.2 * t - 1.6), 1.2 - 3.0 * t), 0.0, 1.0);
+            return mix(vec3(grey * 0.6), heat, 0.25 + 0.55 * t);
+        }
+        vec3 clipping(vec3 signal, float ire) {
+            bvec3 lost = greaterThanEqual(signal * 100.0, vec3(uClip.y));
+            if (all(lost)) return vec3(1.0, 0.0, 0.0);
+            // One lost channel already bends the colour, so it is shown in that colour.
+            if (any(lost)) return mix(vec3(ire / 100.0), vec3(lost), 0.75);
+            if (ire <= uClip.x) return vec3(0.1, 0.3, 1.0);
+            return vec3(ire / 100.0 * 0.75);
+        }
         vec3 falseColor(float ire) {
             if (ire < 2.5) return vec3(0.35, 0.0, 0.55);
             if (ire < 10.0) return vec3(0.0, 0.25, 0.85);
@@ -91,23 +135,22 @@ internal object Shaders {
         }
         vec3 applyOverlays(vec3 shown, vec3 signal) {
             float ire = luma(signal) * 100.0;
-            if (uFalseColor > 0.5) shown = falseColor(ire);
+            if (uView == 1) shown = falseColor(ire);
+            if (uView == 2) shown = clipping(signal, ire);
+            if (uView == 3) return focusMap(ire / 100.0);
             float stripe = mod(gl_FragCoord.x + gl_FragCoord.y, 16.0);
             if (uZebra.x >= 0.0 && ire >= uZebra.x && ire < uZebra.x + 5.0 && stripe < 4.0) shown = vec3(0.55);
             // The two patterns lean opposite ways, so they can be told apart without colour.
             float back = mod(gl_FragCoord.x - gl_FragCoord.y, 16.0);
             if (uZebra.y >= 0.0 && ire >= uZebra.y && back < 8.0) shown = vec3(0.0);
-            if (uPeaking.a > 0.0) {
-                float gx = cameraLuma(vScreen + vec2(uTexel.x, 0.0)) - cameraLuma(vScreen - vec2(uTexel.x, 0.0));
-                float gy = cameraLuma(vScreen + vec2(0.0, uTexel.y)) - cameraLuma(vScreen - vec2(0.0, uTexel.y));
-                if (length(vec2(gx, gy)) > uPeaking.a) shown = uPeaking.rgb;
-            }
+            if (uPeaking.a > 0.0 && strongestEdge() > uPeaking.a) shown = uPeaking.rgb;
             return shown;
         }
     """
 
     fun main(key: ShaderKey): String = buildString {
         append(OES_HEADER)
+        if (key.dense) append("\n#define DENSE\n")
         if (key.style) append(STYLE)
         if (key.lut) append(LUT)
         if (key.overlays) append(OVERLAYS)
@@ -151,7 +194,10 @@ internal object Shaders {
     const val BINS = 256
     const val PARADE_COLUMNS = 128
     const val PARADE_LEVELS = 128
-    const val BIN_COUNT = BINS * 4 + PARADE_COLUMNS * PARADE_LEVELS * 3
+    private const val GRID = PARADE_COLUMNS * PARADE_LEVELS
+    const val WAVEFORM_AT = BINS * 4 + GRID * 3
+    const val VECTOR_AT = WAVEFORM_AT + GRID
+    const val BIN_COUNT = VECTOR_AT + GRID
     const val SCOPE_WIDTH = PARADE_COLUMNS * 3
     const val SCOPE_HEIGHT = PARADE_LEVELS
 
@@ -163,12 +209,12 @@ internal object Shaders {
         void main() { if (gl_GlobalInvocationID.x < uint($BIN_COUNT)) bins[gl_GlobalInvocationID.x] = 0u; }
     """
 
-    /** Counts every pixel of the small scene: R, G, B and luma histograms, then the parade grid. */
+    /** Counts every pixel of the small scene into the tables that are wanted: histograms, parade, waveform, vectorscope. */
     const val SCOPE_COUNT = """#version 310 es
         precision highp float;
         layout(local_size_x = 8, local_size_y = 8) in;
         uniform highp sampler2D uScene;
-        uniform int uParade;
+        uniform int uWanted; // One bit per scope, in the order of ScopeRenderer.
         $BIN_BUFFER
         void main() {
             ivec2 size = textureSize(uScene, 0);
@@ -176,14 +222,22 @@ internal object Shaders {
             if (p.x >= size.x || p.y >= size.y) return;
             vec3 c = texelFetch(uScene, p, 0).rgb;
             float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
-            if (uParade == 0) {
+            int column = p.x * $PARADE_COLUMNS / size.x;
+            if ((uWanted & 1) != 0) {
                 ivec4 b = ivec4(vec4(c, y) * 255.0 + 0.5);
                 for (int i = 0; i < 4; i++) atomicAdd(bins[i * $BINS + b[i]], 1u);
-            } else {
-                int column = p.x * $PARADE_COLUMNS / size.x;
+            }
+            if ((uWanted & 2) != 0) atomicAdd(bins[$WAVEFORM_AT + column * $PARADE_LEVELS + int(y * float($PARADE_LEVELS - 1) + 0.5)], 1u);
+            if ((uWanted & 4) != 0) {
                 ivec3 level = ivec3(c * float($PARADE_LEVELS - 1) + 0.5);
                 for (int i = 0; i < 3; i++)
                     atomicAdd(bins[$BINS * 4 + ((i * $PARADE_COLUMNS + column) * $PARADE_LEVELS) + level[i]], 1u);
+            }
+            if ((uWanted & 8) != 0) {
+                // Rec.709 colour difference, -0.5 to 0.5 on both axes.
+                vec2 chroma = clamp(vec2((c.b - y) / 1.8556, (c.r - y) / 1.5748) + 0.5, 0.0, 1.0);
+                ivec2 at = ivec2(chroma * float($PARADE_LEVELS - 1) + 0.5);
+                atomicAdd(bins[$VECTOR_AT + at.x * $PARADE_LEVELS + at.y], 1u);
             }
         }
     """
@@ -193,7 +247,7 @@ internal object Shaders {
         precision highp float;
         precision highp image2D;
         layout(local_size_x = 8, local_size_y = 8) in;
-        uniform int uParade;
+        uniform int uKind; // The place in the order of ScopeRenderer.
         uniform float uPixels;
         layout(rgba8, binding = 0) writeonly uniform image2D uOut;
         $BIN_BUFFER
@@ -201,7 +255,24 @@ internal object Shaders {
             ivec2 p = ivec2(gl_GlobalInvocationID.xy);
             if (p.x >= $SCOPE_WIDTH || p.y >= $SCOPE_HEIGHT) return;
             vec4 color = vec4(0.0, 0.0, 0.0, 0.62);
-            if (uParade == 1) {
+            // Guide lines at every quarter.
+            if (uKind != 0 && p.y % 32 == 0) color.rgb += 0.14;
+            if (uKind == 1) {
+                uint n = bins[$WAVEFORM_AT + (p.x * $PARADE_COLUMNS / $SCOPE_WIDTH) * $PARADE_LEVELS + p.y];
+                float v = 1.0 - exp(-float(n) / (uPixels / float($PARADE_COLUMNS)) * 24.0);
+                color.rgb += v * 0.95;
+            } else if (uKind == 3) {
+                int column = p.x * $PARADE_COLUMNS / $SCOPE_WIDTH;
+                vec2 chroma = vec2(column, p.y) / float($PARADE_LEVELS - 1) - 0.5;
+                uint n = bins[$VECTOR_AT + column * $PARADE_LEVELS + p.y];
+                float v = 1.0 - exp(-float(n) / uPixels * 900.0);
+                vec3 tint = 0.6 + vec3(1.5748 * chroma.y, -0.1873 * chroma.x - 0.4681 * chroma.y, 1.8556 * chroma.x) * 1.6;
+                if (column == 64) color.rgb += 0.14;
+                // Every skin tone, light or dark, falls near this one line.
+                vec2 skin = normalize(vec2(-0.55, 0.835));
+                if (dot(chroma, skin) > 0.0 && abs(chroma.x * skin.y - chroma.y * skin.x) < 0.004) color.rgb += vec3(0.35, 0.22, 0.12);
+                color.rgb += v * tint;
+            } else if (uKind == 2) {
                 int channel = p.x / $PARADE_COLUMNS;
                 uint n = bins[$BINS * 4 + p.x * $PARADE_LEVELS + p.y];
                 float expected = uPixels / float($PARADE_COLUMNS);

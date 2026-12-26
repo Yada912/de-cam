@@ -27,6 +27,9 @@ import io.github.yada912.decam.core.frame.FrameGeometry
 sealed interface ExposureControl {
     data class Auto(val evSteps: Int = 0, val locked: Boolean = false) : ExposureControl
     data class Manual(val shutter: Shutter, val iso: Int) : ExposureControl
+
+    /** Exact sensor values. The frame rate gives way, so this is for gathering light and not for video. */
+    data class Exact(val exposureNs: Long, val iso: Int) : ExposureControl
 }
 
 sealed interface FocusControl {
@@ -35,6 +38,9 @@ sealed interface FocusControl {
     /** A tap, in sensor coordinates 0..1. */
     data class Point(val x: Float, val y: Float) : FocusControl
     data class Manual(val diopters: Float) : FocusControl
+
+    /** Leaves the lens where it is. */
+    data object Held : FocusControl
 }
 
 sealed interface WhiteBalanceControl {
@@ -54,6 +60,8 @@ data class CameraControls(
     val fps: Int = 30,
     val flatProfile: Boolean = false,
     val stabilization: Boolean = true,
+    /** Keeps automatic white balance from drifting between frames that will be joined. */
+    val whiteBalanceLocked: Boolean = false,
 )
 
 /**
@@ -77,9 +85,10 @@ internal class ControlApplier(
 
     fun apply(b: CaptureRequest.Builder, c: CameraControls, still: Boolean = false): SensorExposure? {
         b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-        val exposure = exposure(b, c)
+        val exposure = exposure(b, c, still)
         focus(b, c.focus)
         whiteBalance(b, c.whiteBalance)
+        if (characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) b.set(CaptureRequest.CONTROL_AWB_LOCK, c.whiteBalanceLocked)
         zoom(b, c.zoomRatio)
         if (c.flatProfile && caps.has("MANUAL_POST_PROCESSING") && caps.tonemapPoints >= 2) {
             val points = FlatCurve.tonemapPoints(caps.tonemapPoints)
@@ -102,14 +111,23 @@ internal class ControlApplier(
         return exposure
     }
 
-    private fun exposure(b: CaptureRequest.Builder, c: CameraControls): SensorExposure? {
-        val manual = c.exposure as? ExposureControl.Manual
-        val minNs = caps.exposureNsMin
-        val maxNs = caps.exposureNsMax
-        val isoMin = caps.isoMin
-        val isoMax = caps.isoMax
-        if (manual != null && caps.has("MANUAL_SENSOR") && minNs != null && maxNs != null && isoMin != null && isoMax != null) {
-            val e = ExposureMath.resolve(manual.shutter, manual.iso, c.fps.toDouble(), LongBounds(minNs, maxNs), IntBounds(isoMin, isoMax))
+    /** What the sensor will be told, or null when the phone sets the exposure itself. */
+    fun manual(c: CameraControls, still: Boolean): SensorExposure? {
+        val times = LongBounds(caps.exposureNsMin ?: return null, caps.exposureNsMax ?: return null)
+        val isos = IntBounds(caps.isoMin ?: return null, caps.isoMax ?: return null)
+        if (!caps.has("MANUAL_SENSOR")) return null
+        val fps = c.fps.toDouble()
+        return when (val e = c.exposure) {
+            is ExposureControl.Manual ->
+                if (still) ExposureMath.resolveStill(e.shutter, e.iso, fps, times, isos) else ExposureMath.resolve(e.shutter, e.iso, fps, times, isos)
+            is ExposureControl.Exact -> ExposureMath.resolveStill(Shutter.Speed(e.exposureNs), e.iso, fps, times, isos)
+            is ExposureControl.Auto -> null
+        }
+    }
+
+    private fun exposure(b: CaptureRequest.Builder, c: CameraControls, still: Boolean): SensorExposure? {
+        val e = manual(c, still)
+        if (e != null) {
             b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
             b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, e.exposureNs)
             b.set(CaptureRequest.SENSOR_SENSITIVITY, e.iso)
@@ -156,6 +174,11 @@ internal class ControlApplier(
                 val region = arrayOf(MeteringRectangle(box[0], box[1], box[2] - box[0], box[3] - box[1], MeteringRectangle.METERING_WEIGHT_MAX - 1))
                 if ((characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, region)
                 if ((characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, region)
+                return
+            }
+            FocusControl.Held -> mode(CameraMetadata.CONTROL_AF_MODE_AUTO)?.let {
+                // Without a trigger this mode never moves the lens.
+                b.set(CaptureRequest.CONTROL_AF_MODE, it)
                 return
             }
             FocusControl.Continuous -> Unit

@@ -39,8 +39,9 @@ class StorageEstimator(
     val bitsPerSecond: Double
         get() {
             if (durationUs < 1_000_000) return nominalBitsPerSecond.toDouble()
-            val measured = bytesWritten * 8.0 / (durationUs / 1e6)
-            val trust = (durationUs / 10e6).coerceAtMost(1.0)
+            // A calm scene needs few bytes, but the next one may not be calm, so do not promise hours after a quiet start.
+            val measured = (bytesWritten * 8.0 / (durationUs / 1e6)).coerceAtLeast(nominalBitsPerSecond / 3.0)
+            val trust = (durationUs / 60e6).coerceAtMost(1.0)
             return nominalBitsPerSecond * (1 - trust) + measured * trust
         }
 

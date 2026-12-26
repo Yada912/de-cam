@@ -1,5 +1,13 @@
 package io.github.yada912.decam.core.config
 
+import io.github.yada912.decam.core.audio.SoundChain
+import io.github.yada912.decam.core.audio.SoundConfig
+import io.github.yada912.decam.core.capture.LongExposureLook
+import io.github.yada912.decam.core.capture.LongExposures
+import io.github.yada912.decam.core.frame.DualConfig
+import io.github.yada912.decam.core.monitor.MonitorKind
+import io.github.yada912.decam.core.monitor.MonitorLayout
+import io.github.yada912.decam.core.style.PhotoStyle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -13,6 +21,11 @@ data class HudConfig(
     val geometry: GeometryConfig = GeometryConfig(),
     val layout: LayoutConfig = LayoutConfig(),
     val monitoring: MonitoringConfig = MonitoringConfig(),
+    val style: StyleConfig = StyleConfig(),
+    val capture: CaptureConfig = CaptureConfig(),
+    val audio: SoundConfig = SoundConfig(),
+    val dual: DualConfig = DualConfig(),
+    val storage: StorageConfig = StorageConfig(),
     val behavior: BehaviorConfig = BehaviorConfig(),
 )
 
@@ -53,9 +66,11 @@ data class GeometryConfig(
 data class LayoutConfig(
     val topDensity: String = "balanced",
     val bottomDensity: String = "balanced",
-    val snapPills: List<String> = listOf("flash", "aspect", "ev"),
+    val snapPills: List<String> = listOf("flash", "style", "aspect", "ev", "timer", "audio", "storage"),
     val proPills: List<String> = DEFAULT_PRO_PILLS,
-    val proDeck: List<String> = listOf("lut", "focus", "peaking", "zebra", "false_color", "scope", "guides", "audio"),
+    val proDeck: List<String> = listOf("screens", "lut", "focus", "peaking", "zebra", "clipping", "focus_map", "false_color", "level", "guides", "bracket", "timer", "audio"),
+    /** The modes in the strip under the shutter, in order. */
+    val modes: List<String> = HudConfigCodec.MODES.toList(),
     val leftHanded: Boolean = false,
     val historyMode: String = "list",
 )
@@ -68,9 +83,52 @@ data class MonitoringConfig(
     val peakingThreshold: Float = 0.12f,
     val zebraLowIre: Float = 70f,
     val zebraHighIre: Float = 95f,
-    val scope: String = "histogram",
+    /** The small screens over the Pro viewfinder, in order. */
+    val screens: List<String> = listOf("histogram", "peaking", "clipping", "focus_map"),
+    val screenSize: String = "small",
+    val screenPosition: String = "bottom",
+    /** Below the first and from the second on, a pixel counts as lost to black or to white. */
+    val clipLowIre: Float = 1f,
+    val clipHighIre: Float = 99f,
+    /** Magnification of the zoom screen. */
+    val zoom: Float = 4f,
+    val crosshair: Boolean = false,
     val guides: List<String> = listOf("2.39", "thirds"),
     val desqueeze: Float = 1f,
+)
+
+@Serializable
+data class StyleConfig(
+    val current: PhotoStyle = PhotoStyle(),
+    /** Looks the user saved, shown after the built-in ones. */
+    val saved: List<PhotoStyle> = emptyList(),
+    val inPro: Boolean = false,
+    /** Saves the picture without its style as well. */
+    val keepOriginal: Boolean = false,
+)
+
+@Serializable
+data class CaptureConfig(
+    val timerSeconds: Int = 0,
+    val aspect: String = "4:3",
+    val jpegQuality: Int = 95,
+    /** Stops between bracketed photos. */
+    val bracketStops: Float = 2f,
+    val bracketFrames: Int = 3,
+    val longSeconds: Double = 10.0,
+    val longLook: LongExposureLook = LongExposureLook.SMOOTH,
+    /** Extra light for a long exposure, in stops. The night look sets its own when this is 0. */
+    val longEv: Float = 0f,
+    val lapseSpeed: Int = 30,
+    val slowSpeed: Float = 0.5f,
+    val sweepDegrees: Int = 180,
+    val panoramaSize: String = "auto",
+)
+
+@Serializable
+data class StorageConfig(
+    /** Space that photos and video never touch. */
+    val reserveMb: Int = 500,
 )
 
 @Serializable
@@ -89,9 +147,11 @@ data class ConfigValidation(val config: HudConfig?, val errors: List<String>, va
 
 object HudConfigCodec {
     val PILLS = setOf(
-        "flash", "aspect", "live", "ev", "fps", "shutter", "lens", "iso", "wb", "codec", "storage", "battery", "audio",
+        "flash", "aspect", "live", "ev", "fps", "shutter", "lens", "iso", "wb", "codec", "storage", "battery", "audio", "style", "timer",
     )
-    val DECK = setOf("lut", "focus", "wb", "peaking", "zebra", "false_color", "scope", "guides", "grid", "audio", "style")
+    val DECK = setOf("lut", "focus", "wb", "peaking", "zebra", "false_color", "clipping", "focus_map", "screens", "level", "crosshair", "bracket", "timer", "guides", "grid", "audio", "style")
+    val MODES = linkedSetOf("photo", "video", "scan", "audio", "dual", "pano", "sphere", "long", "lapse", "slomo")
+    val ASPECTS = linkedMapOf("4:3" to null, "3:2" to 1.5f, "16:9" to 16f / 9, "1:1" to 1f)
     val DENSITIES = setOf("ultra-clean", "balanced", "full-telemetry")
     private val HEX = Regex("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
@@ -157,6 +217,8 @@ object HudConfigCodec {
             items("layout.snapPills", snapPills, PILLS)
             items("layout.proPills", proPills, PILLS)
             items("layout.proDeck", proDeck, DECK)
+            items("layout.modes", modes, MODES)
+            if (modes.none { it in MODES }) errors += "layout.modes needs at least one of $MODES"
         }
         with(config.monitoring) {
             color("monitoring.peakingColor", peakingColor)
@@ -164,9 +226,46 @@ object HudConfigCodec {
             range("monitoring.zebraLowIre", zebraLowIre, 0f, 100f)
             range("monitoring.zebraHighIre", zebraHighIre, 0f, 109f)
             if (zebraLowIre >= zebraHighIre) errors += "monitoring.zebraLowIre must be below zebraHighIre"
-            choice("monitoring.scope", scope, setOf("off", "histogram", "parade"))
+            choice("monitoring.screenSize", screenSize, MonitorLayout.SIZES.keys)
+            choice("monitoring.screenPosition", screenPosition, setOf("top", "bottom"))
+            (screens.filter { MonitorKind.of(it) == null }).forEach { warnings += "monitoring.screens: '$it' is unknown and will be ignored" }
+            range("monitoring.clipLowIre", clipLowIre, 0f, 20f)
+            range("monitoring.clipHighIre", clipHighIre, 80f, 100f)
+            range("monitoring.zoom", zoom, 2f, 10f)
             range("monitoring.desqueeze", desqueeze, 1f, 2f)
         }
+        (config.style.saved + config.style.current).forEach { s ->
+            listOf("tone" to s.tone, "color" to s.color, "warmth" to s.warmth).forEach { (n, v) -> range("style '${s.name}' $n", v, -1f, 1f) }
+            listOf("intensity" to s.intensity, "grain" to s.grain).forEach { (n, v) -> range("style '${s.name}' $n", v, 0f, 1f) }
+        }
+        with(config.capture) {
+            range("capture.timerSeconds", timerSeconds.toFloat(), 0f, 60f)
+            choice("capture.aspect", aspect, ASPECTS.keys)
+            range("capture.jpegQuality", jpegQuality.toFloat(), 50f, 100f)
+            range("capture.bracketStops", bracketStops, 0.3f, 4f)
+            if (bracketFrames != 3 && bracketFrames != 5) errors += "capture.bracketFrames must be 3 or 5"
+            if (!(longSeconds >= 0.1 && longSeconds <= LongExposures.MAX_SECONDS)) errors += "capture.longSeconds must be between 0.1 and ${LongExposures.MAX_SECONDS}"
+            range("capture.longEv", longEv, -4f, 4f)
+            range("capture.lapseSpeed", lapseSpeed.toFloat(), 2f, 3600f)
+            range("capture.slowSpeed", slowSpeed, 0.4f, 1f)
+            range("capture.sweepDegrees", sweepDegrees.toFloat(), 60f, 360f)
+            choice("capture.panoramaSize", panoramaSize, setOf("small", "auto", "large"))
+        }
+        with(config.audio) {
+            choice("audio.source", source, setOf("camera", "voice", "raw"))
+            choice("audio.format", format, setOf("wav24", "wav16", "m4a"))
+            range("audio.gainDb", gainDb, -24f, 30f)
+            if (lowCutHz != 0) range("audio.lowCutHz", lowCutHz.toFloat(), 20f, 1000f)
+            if (highCutHz != 0) range("audio.highCutHz", highCutHz.toFloat(), 1000f, 20_000f)
+            if (bands.size != SoundChain.BANDS.size) errors += "audio.bands needs ${SoundChain.BANDS.size} values, for ${SoundChain.BANDS} Hz"
+            bands.forEach { range("audio.bands", it, -12f, 12f) }
+        }
+        with(config.dual) {
+            choice("dual.layout", layout, setOf("corner", "split"))
+            choice("dual.corner", corner, setOf("top-left", "top-right", "bottom-left", "bottom-right"))
+            range("dual.size", size, 0.2f, 0.45f)
+        }
+        range("storage.reserveMb", config.storage.reserveMb.toFloat(), 100f, 20_000f)
         with(config.behavior) {
             choice("behavior.startupMode", startupMode, setOf("snap", "pro"))
             if (mainsHz != 50 && mainsHz != 60) errors += "behavior.mainsHz must be 50 or 60"
@@ -180,6 +279,8 @@ object HudConfigCodec {
             snapPills = config.layout.snapPills.filter { it in PILLS }.distinct(),
             proPills = config.layout.proPills.filter { it in PILLS }.distinct(),
             proDeck = config.layout.proDeck.filter { it in DECK }.distinct(),
+            modes = config.layout.modes.filter { it in MODES }.distinct(),
         ),
+        monitoring = config.monitoring.copy(screens = config.monitoring.screens.filter { MonitorKind.of(it) != null }.distinct()),
     )
 }

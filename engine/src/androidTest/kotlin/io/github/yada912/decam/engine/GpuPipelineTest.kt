@@ -7,10 +7,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yada912.decam.core.color.CubeLut
 import io.github.yada912.decam.core.scan.Detection
 import io.github.yada912.decam.core.scan.DetectionKind
+import io.github.yada912.decam.engine.gl.PictureView
 import io.github.yada912.decam.engine.gl.RenderSettings
-import io.github.yada912.decam.engine.gl.ScopeMode
+import io.github.yada912.decam.core.frame.FrameRect
+import io.github.yada912.decam.core.monitor.MonitorKind
+import io.github.yada912.decam.core.monitor.MonitorScreen
 import io.github.yada912.decam.engine.gl.Shaders
-import io.github.yada912.decam.engine.gl.Style
+import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.vision.NativeFrameStats
 import io.github.yada912.decam.engine.vision.VisionPipeline
 import org.junit.After
@@ -108,7 +111,7 @@ class GpuPipelineTest {
         val b = bench()
         fun grey(ire: Float) = Math.round(ire * 2.55f).let { Color.rgb(it, it, it) }
         fun flat(ire: Float) = b.draw { it.drawColor(grey(ire)) }.getPixel(100, 100)
-        b.render.settings = RenderSettings(falseColor = true)
+        b.render.settings = RenderSettings(view = PictureView.FALSE_COLOR)
         near(Color.rgb(26, 179, 51), flat(42f), 3, "middle grey is green")
         near(Color.rgb(242, 0, 0), flat(100f), 3, "clipping is red")
         near(Color.rgb(89, 0, 140), flat(0f), 3, "black is purple")
@@ -137,7 +140,7 @@ class GpuPipelineTest {
             return abs(Color.red(out) - Color.red(color)) + abs(Color.green(out) - Color.green(color)) + abs(Color.blue(out) - Color.blue(color))
         }
         assertTrue(shift(skin) <= 3)
-        b.render.settings = RenderSettings(style = Style(contrast = 0f, saturation = 1.6f))
+        b.render.settings = RenderSettings(style = PhotoStyle(color = 1f))
         val skinShift = shift(skin)
         val leafShift = shift(leaf)
         assertTrue("leaf $leafShift must move more than skin $skinShift", leafShift > skinShift * 1.4)
@@ -147,7 +150,7 @@ class GpuPipelineTest {
     fun histogramCountsEveryPixelInTheRightBin() {
         val b = bench()
         assumeTrue("No compute shaders on this GPU", b.render.gpu.atLeast(3, 1))
-        b.render.settings = RenderSettings(scope = ScopeMode.HISTOGRAM)
+        b.render.settings = RenderSettings(screens = listOf(MonitorScreen(MonitorKind.HISTOGRAM, FrameRect(0f, 0f, 0.5f, 0.2f))))
         b.draw { c ->
             c.drawColor(Color.rgb(64, 64, 64))
             c.drawRect(0f, 0f, 128f, 256f, Paint().apply { color = Color.rgb(200, 200, 200) })
@@ -159,9 +162,9 @@ class GpuPipelineTest {
             assertEquals(32_768.0, (62..66).sumOf { h[it] }.toDouble(), 700.0)
             assertEquals(32_768.0, (198..202).sumOf { h[it] }.toDouble(), 700.0)
         }
-        b.render.settings = RenderSettings(scope = ScopeMode.PARADE)
+        b.render.settings = RenderSettings(screens = listOf(MonitorScreen(MonitorKind.PARADE, FrameRect(0f, 0f, 0.5f, 0.2f))))
         b.draw { it.drawColor(Color.rgb(255, 0, 0)) }
-        val parade = b.render.readScopeBins()!!.drop(Shaders.BINS * 4)
+        val parade = b.render.readScopeBins()!!.slice(Shaders.BINS * 4 until Shaders.WAVEFORM_AT)
         assertEquals(65_536 * 3, parade.sum())
         assertEquals("red column 0 sits at the top", 512, parade[Shaders.PARADE_LEVELS - 1])
         assertEquals("green column 0 sits at the bottom", 512, parade[Shaders.PARADE_COLUMNS * Shaders.PARADE_LEVELS])

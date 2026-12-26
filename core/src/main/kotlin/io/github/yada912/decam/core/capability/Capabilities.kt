@@ -118,4 +118,7 @@ data class DeviceReport(
     val encoders: List<EncoderCaps>,
     val gpu: GpuCaps?,
     val warnings: List<String> = emptyList(),
+    val gyroscope: Boolean = false,
+    /** Groups of cameras that the phone promises to run at the same time. */
+    val concurrentCameras: List<List<String>> = emptyList(),
 )

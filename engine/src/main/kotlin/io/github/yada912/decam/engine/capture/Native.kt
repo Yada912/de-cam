@@ -1,0 +1,42 @@
+package io.github.yada912.decam.engine.capture
+
+import android.graphics.Bitmap
+import java.nio.ByteBuffer
+
+/*
+ * Doors to the C++ side. Buffers must be direct and bitmaps RGBA_8888. Every call checks its sizes
+ * and returns false instead of crashing. A handle of 0 means that there was not enough memory.
+ */
+
+internal object NativePhoto {
+    init {
+        System.loadLibrary("decam_native")
+    }
+
+    /** Changes [bitmap] in place. [lut] may be null when only grain is wanted. */
+    external fun style(bitmap: Bitmap, lut: FloatArray?, size: Int, grain: Float): Boolean
+}
+
+internal object NativeStack {
+    init {
+        System.loadLibrary("decam_native")
+    }
+
+    external fun create(width: Int, height: Int, brightest: Boolean): Long
+    external fun add(handle: Long, rgba: ByteBuffer, stride: Int): Boolean
+    external fun resolve(handle: Long, bitmap: Bitmap, gain: Float): Boolean
+    external fun destroy(handle: Long)
+}
+
+internal object NativePano {
+    init {
+        System.loadLibrary("decam_native")
+    }
+
+    external fun create(fullWidth: Int, top: Int, height: Int): Long
+    external fun add(handle: Long, rgba: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, matrix: FloatArray, report: FloatArray): Boolean
+    external fun measure(first: ByteBuffer, second: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, turn: FloatArray): Float
+    external fun bounds(handle: Long, out: IntArray): Boolean
+    external fun read(handle: Long, bitmap: Bitmap, left: Int, top: Int, spanX: Int, spanY: Int): Boolean
+    external fun destroy(handle: Long)
+}

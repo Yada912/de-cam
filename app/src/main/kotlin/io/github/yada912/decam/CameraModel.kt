@@ -3,12 +3,12 @@ package io.github.yada912.decam
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.yada912.decam.config.HudConfigRepository
+import io.github.yada912.decam.core.audio.SoundConfig
 import io.github.yada912.decam.core.capability.Dim
 import io.github.yada912.decam.core.capability.Facing
 import io.github.yada912.decam.core.capability.Feature
@@ -16,13 +16,22 @@ import io.github.yada912.decam.core.capability.FeatureState
 import io.github.yada912.decam.core.capability.LensOption
 import io.github.yada912.decam.core.color.CubeLut
 import io.github.yada912.decam.core.color.FlatCurve
-import io.github.yada912.decam.core.frame.FrameRect
+import io.github.yada912.decam.core.config.CaptureConfig
+import io.github.yada912.decam.core.config.HudConfigCodec
+import io.github.yada912.decam.core.monitor.MonitorKind
+import io.github.yada912.decam.core.monitor.MonitorLayout
+import io.github.yada912.decam.core.monitor.MonitorScreen
+import io.github.yada912.decam.core.pano.PanoramaKind
+import io.github.yada912.decam.core.record.StorageEstimator
 import io.github.yada912.decam.core.record.VideoCodec
+import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.CaptureMode
 import io.github.yada912.decam.engine.DeCamSystem
+import io.github.yada912.decam.engine.capture.PhotoEdit
+import io.github.yada912.decam.engine.gl.PictureView
 import io.github.yada912.decam.engine.gl.RenderSettings
-import io.github.yada912.decam.engine.gl.ScopeMode
 import io.github.yada912.decam.engine.record.AudioMode
+import io.github.yada912.decam.engine.record.SoundRecorder
 import io.github.yada912.decam.engine.record.VideoSpec
 import io.github.yada912.decam.ui.Hud
 import kotlinx.coroutines.CoroutineScope
@@ -30,10 +39,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab { PHOTO, VIDEO, SCAN }
+/** [needs] is checked before switching, so a mode the phone cannot do says why instead of failing. */
+enum class Tab(val id: String, val label: String, val mode: CaptureMode, val needs: Feature? = null) {
+    PHOTO("photo", "PHOTO", CaptureMode.PHOTO),
+    VIDEO("video", "VIDEO", CaptureMode.VIDEO),
+    SCAN("scan", "SCAN", CaptureMode.PHOTO),
+    AUDIO("audio", "AUDIO", CaptureMode.VIDEO),
+    DUAL("dual", "DUAL", CaptureMode.DUAL, Feature.DUAL_CAMERA),
+    PANO("pano", "PANO", CaptureMode.PHOTO, Feature.PANORAMA),
+    SPHERE("sphere", "360", CaptureMode.PHOTO, Feature.PANORAMA),
+    LONG("long", "LONG", CaptureMode.LONG, Feature.LONG_EXPOSURE),
+    LAPSE("lapse", "LAPSE", CaptureMode.VIDEO),
+    SLOMO("slomo", "SLO-MO", CaptureMode.VIDEO, Feature.SLOW_MOTION),
+    ;
+
+    /** Video fills a 9:16 screen. Photos are 3:4. */
+    val tall get() = mode == CaptureMode.VIDEO || mode == CaptureMode.DUAL
+    val aspect get() = if (tall) 9f / 16 else 3f / 4
+}
+
+/** Part of the viewfinder that bars cover, as a share of its height. Small screens keep out of it. */
+data class Covered(val top: Float = 0f, val bottom: Float = 0f)
 
 /** UI state and the few rules that join screens to the engine. All camera work lives in [DeCamSystem]. */
 class CameraModel(app: Application) : AndroidViewModel(app) {
@@ -57,10 +87,24 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         private set
     var zebra by mutableStateOf(false)
         private set
-    var falseColor by mutableStateOf(false)
+    /** False colour, clipping and the focus map each replace the picture, so only one can be on. */
+    var view by mutableStateOf(PictureView.NORMAL)
         private set
-    var scopeOn by mutableStateOf(false)
+    var screensOn by mutableStateOf(true)
         private set
+    var expanded by mutableStateOf<MonitorKind?>(null)
+        private set
+    var levelOn by mutableStateOf(false)
+        private set
+    var bracketOn by mutableStateOf(false)
+        private set
+    var style by mutableStateOf(config.config.value.style.current)
+        private set
+    var countdown by mutableStateOf<Int?>(null)
+        private set
+    var covered by mutableStateOf(Covered())
+        private set
+    private var aim = 0.5f to 0.5f
     var guidesOn by mutableStateOf(false)
         private set
     var gridOn by mutableStateOf(false)
@@ -75,8 +119,13 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         private set
     var fps by mutableStateOf(30)
         private set
-    var sound by mutableStateOf(AudioMode.AAC)
-    var gainDb by mutableFloatStateOf(0f)
+    /** How the sound of a video is stored. */
+    var videoSound by mutableStateOf(AudioMode.AAC)
+    var sound by mutableStateOf(config.config.value.audio)
+        private set
+
+    /** The second camera has the large place. */
+    var swapped by mutableStateOf(false)
         private set
 
     var deviceRotation = 0
@@ -85,10 +134,24 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            var before = config.config.value
             config.config.collect {
                 system.productLookup = it.behavior.productLookup
+                system.reserveBytes = it.storage.reserveMb * 1024L * 1024
+                if (before.capture.jpegQuality != it.capture.jpegQuality || before.capture.aspect != it.capture.aspect || before.style != it.style) system.forgetPhotoSizes()
+                before = it
+                style = it.style.current
+                sound = it.audio
+                system.audio.mainsHz = it.behavior.mainsHz
+                system.audio.configure(it.audio, system.recording.value.active)
                 applyScanning()
                 render()
+            }
+        }
+        viewModelScope.launch {
+            system.saved.collect {
+                it.uri?.let { uri -> lastSaved = uri }
+                message = it.warning ?: "Saved"
             }
         }
         viewModelScope.launch {
@@ -111,22 +174,52 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
 
     fun stop() {
         visible = false
+        timer?.cancel()
         stopping = viewModelScope.launch { system.stop() }
     }
 
     private fun openCamera(lens: LensOption? = null) {
-        system.start(lens, if (tab == Tab.VIDEO) CaptureMode.VIDEO else CaptureMode.PHOTO, size, if (tab == Tab.VIDEO) fps else 30)
-        if (pro) system.audio.start()
+        applyMotion()
+        if (tab == Tab.AUDIO) {
+            viewModelScope.launch { if (!system.startSoundOnly()) message = "There is no microphone, or de-cam may not use it" }
+            return
+        }
+        val (mode, size, fps) = session(tab)
+        system.start(lens, mode, size, fps)
+        applySound()
     }
 
-    private val busy get() = system.recording.value.active
+    /** The microphone is only open while something shows or records it. */
+    private fun applySound() {
+        if (pro || tab == Tab.AUDIO || panel == "audio") viewModelScope.launch(Dispatchers.IO) { system.audio.start() }
+        else if (!busy) viewModelScope.launch(Dispatchers.IO) { system.audio.stop() }
+    }
+
+    private fun session(tab: Tab) = Triple(
+        tab.mode, if (tab == Tab.SLOMO) Dim(1920, 1080) else size,
+        when (tab) {
+            Tab.VIDEO -> fps
+            Tab.SLOMO -> 60
+            else -> 30
+        },
+    )
+
+    val busy get() = system.recording.value.active || system.panorama.value != null || system.longExposure.value != null || countdown != null
 
     fun select(tab: Tab) {
         if (busy || tab == this.tab) return
-        val reopen = (tab == Tab.VIDEO) != (this.tab == Tab.VIDEO)
+        val state = tab.needs?.let(::state)
+        if (state?.usable == false) {
+            message = state.reason
+            return
+        }
+        state?.reason?.let { message = it }
+        val reopen = session(tab) != session(this.tab) || tab == Tab.AUDIO || this.tab == Tab.AUDIO
         this.tab = tab
         panel = null
         applyScanning()
+        applyMotion()
+        render()
         if (reopen) openCamera()
     }
 
@@ -134,17 +227,23 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
     fun togglePro() {
         pro = !pro
         panel = null
-        if (pro) system.audio.start() else if (!busy) viewModelScope.launch(Dispatchers.IO) { system.audio.stop() }
+        applySound()
         render()
     }
 
     fun select(lens: LensOption) {
         if (busy && lens.cameraId != system.lens.value?.cameraId) message = "This lens is a separate camera. Stop recording to change to it."
-        else openCamera(lens)
+        else if (!busy || system.recording.value.active) openCamera(lens)
     }
 
     fun flip() {
-        if (busy) return
+        if (tab == Tab.DUAL) {
+            // Both cameras are running already, so this also works during a recording.
+            swapped = !swapped
+            render()
+            return
+        }
+        if (busy || tab == Tab.AUDIO) return
         val other = if (system.caps?.facing == Facing.FRONT) Facing.BACK else Facing.FRONT
         val lens = system.lenses(other).let { all -> all.firstOrNull { it.zoomRatio == 1f } ?: all.firstOrNull() }
         if (lens == null) message = "This phone has no other camera" else openCamera(lens)
@@ -152,7 +251,7 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
 
     fun format(size: Dim, codec: VideoCodec) {
         if (busy) return
-        val reopen = size != this.size && tab == Tab.VIDEO
+        val reopen = size != this.size && tab.mode == CaptureMode.VIDEO && tab != Tab.AUDIO
         this.size = size
         this.codec = codec
         if (reopen) openCamera()
@@ -182,12 +281,79 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         when (name) {
             "peaking" -> peaking = !peaking
             "zebra" -> zebra = !zebra
-            "false_color" -> falseColor = !falseColor
+            "false_color" -> view = if (view == PictureView.FALSE_COLOR) PictureView.NORMAL else PictureView.FALSE_COLOR
+            "clipping" -> view = if (view == PictureView.CLIPPING) PictureView.NORMAL else PictureView.CLIPPING
+            "focus_map" -> view = if (view == PictureView.FOCUS_MAP) PictureView.NORMAL else PictureView.FOCUS_MAP
+            "bracket" -> bracketOn = !bracketOn
+            "level" -> state(Feature.LEVEL).let { if (it.usable) levelOn = !levelOn else message = it.reason }
+            "crosshair" -> config.update { it.copy(monitoring = it.monitoring.copy(crosshair = !it.monitoring.crosshair)) }
+            "timer" -> capture { it.copy(timerSeconds = TIMERS[(TIMERS.indexOf(it.timerSeconds) + 1) % TIMERS.size]) }
+            "aspect" -> capture { it.copy(aspect = ASPECTS[(ASPECTS.indexOf(it.aspect) + 1) % ASPECTS.size]) }
             "guides" -> guidesOn = !guidesOn
             "grid" -> gridOn = !gridOn
-            "scope" -> state(Feature.LIVE_SCOPES).let { if (it.usable) scopeOn = !scopeOn else message = it.reason }
         }
+        applyMotion()
         render()
+    }
+
+    fun capture(change: (CaptureConfig) -> CaptureConfig) = config.update { it.copy(capture = change(it.capture)) }
+
+    /** Shows a look at once. Saved to the settings when the finger lifts, so a drag is one file write. */
+    fun style(value: PhotoStyle, keep: Boolean) {
+        style = value
+        if (keep) config.update { it.copy(style = it.style.copy(current = value)) } else render()
+    }
+
+    fun saveStyle() {
+        val saved = config.config.value.style.saved
+        val name = "Mine ${(1..saved.size + 1).first { n -> saved.none { it.name == "Mine $n" } }}"
+        config.update { it.copy(style = it.style.copy(current = style.copy(name = name), saved = saved + style.copy(name = name))) }
+    }
+
+    fun removeStyle(name: String) = config.update { c -> c.copy(style = c.style.copy(saved = c.style.saved.filter { it.name != name })) }
+
+    val styleActive get() = !pro || config.config.value.style.inPro
+
+    fun showScreens(on: Boolean) {
+        screensOn = on
+        render()
+    }
+
+    fun toggleScreen(kind: MonitorKind) {
+        val state = state(Feature.LIVE_SCOPES)
+        if (!kind.picture && !state.usable) message = state.reason
+        else {
+            screensOn = true
+            config.update {
+                val now = it.monitoring.screens
+                it.copy(monitoring = it.monitoring.copy(screens = if (kind.id in now) now - kind.id else now + kind.id))
+            }
+        }
+    }
+
+    fun expand(kind: MonitorKind) {
+        expanded = if (expanded == kind) null else kind
+        render()
+    }
+
+    fun cover(value: Covered) {
+        if (value == covered) return
+        covered = value
+        render()
+    }
+
+    fun aimAt(x: Float, y: Float) {
+        aim = x to y
+        system.focusAt(x, y)
+        render()
+    }
+
+    /** Where the small screens are. The GPU draws them there and the UI takes taps there. */
+    fun screens(): List<MonitorScreen> {
+        val m = config.config.value.monitoring
+        if (!pro || !screensOn) return emptyList()
+        val kinds = m.screens.mapNotNull(MonitorKind::of).filter { it.picture || system.features.value[Feature.LIVE_SCOPES]?.usable != false }
+        return MonitorLayout.place(kinds, expanded, MonitorLayout.SIZES.getValue(m.screenSize), m.screenPosition == "top", tab.aspect, covered.top, covered.bottom)
     }
 
     /** Null switches the LUT off. The flat profile goes on with its own LUT, because alone it looks broken. */
@@ -216,13 +382,24 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         render()
     }
 
-    fun gain(db: Float) {
-        gainDb = db
-        system.audio.gainDb = db
+    /** Heard at once. Saved to the settings when [keep], so a drag is one file write. */
+    fun sound(keep: Boolean = true, change: (SoundConfig) -> SoundConfig) {
+        sound = change(sound)
+        if (keep) config.update { it.copy(audio = sound) } else system.audio.configure(sound, system.recording.value.active)
+    }
+
+    fun source(id: String) {
+        if (id == "raw" && !system.audio.rawSupported) message = "This phone promises no raw microphone. de-cam uses the least processed one it has."
+        else if (system.recording.value.active) message = "This takes effect after the recording"
+        sound { it.copy(source = id) }
     }
 
     private fun applyScanning() {
         system.scanning = tab == Tab.SCAN || config.config.value.behavior.backgroundScanning
+    }
+
+    private fun applyMotion() {
+        if (visible && (tab == Tab.PANO || tab == Tab.SPHERE || pro && levelOn)) system.motion.start() else if (!busy) system.motion.stop()
     }
 
     /** Monitoring belongs to Pro. Snap shows the plain picture, whatever was left on. */
@@ -230,58 +407,132 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         val m = config.config.value.monitoring
         val peak = Hud.color(m.peakingColor)
         system.render.settings = RenderSettings(
+            style = if (styleActive) style else PhotoStyle(),
             lutEnabled = lutName != null,
             bakeLut = bakeLut,
             peakingColor = floatArrayOf(peak.red, peak.green, peak.blue),
             peakingThreshold = if (pro && peaking) m.peakingThreshold else 0f,
             zebraLowIre = if (pro && zebra) m.zebraLowIre else -1f,
             zebraHighIre = if (pro && zebra) m.zebraHighIre else -1f,
-            falseColor = pro && falseColor,
-            scope = when {
-                !pro || !scopeOn || m.scope == "off" -> ScopeMode.OFF
-                m.scope == "parade" -> ScopeMode.PARADE
-                else -> ScopeMode.HISTOGRAM
-            },
+            view = if (pro) view else PictureView.NORMAL,
+            clipLowIre = m.clipLowIre,
+            clipHighIre = m.clipHighIre,
+            screens = screens(),
+            screenThreshold = m.peakingThreshold,
+            zoom = m.zoom,
+            zoomX = aim.first,
+            zoomY = aim.second,
             scopeEveryNthFrame = system.render.settings.scopeEveryNthFrame,
-            scopeRect = FrameRect(0.03f, 0.62f, 0.34f, 0.10f), // Clear of the ruler above and the deck below.
             desqueeze = if (pro) m.desqueeze else 1f,
+            dual = config.config.value.dual,
+            dualSwapped = swapped,
         )
     }
 
+    private var timer: Job? = null
+
+    /** Starts whatever the mode does, or ends it early and keeps the result. */
     fun shutter() {
+        if (timer?.isActive == true && countdown != null) {
+            timer?.cancel()
+            return
+        }
         viewModelScope.launch {
             when {
                 system.recording.value.saving -> Unit
                 system.recording.value.active -> system.stopRecording()
-                tab == Tab.VIDEO -> record(size)
-                else -> runCatching { system.takePhoto(deviceRotation, dng = pro && state(Feature.RAW_DNG).usable) }
-                    .onSuccess {
-                        lastSaved = it.uri
-                        message = it.warning
-                    }
-                    .onFailure { message = it.message }
+                system.panorama.value != null || system.longExposure.value != null -> system.finishCapture()
+                else -> begin()
             }
         }
     }
 
-    /** Holding the shutter in photo mode. The picture already goes through the GPU, so nothing has to restart. */
-    fun quickTake(on: Boolean) {
-        viewModelScope.launch { if (on) record(Dim(1440, 1080)) else system.stopRecording() }
+    private fun begin() {
+        if (timer?.isActive == true) return
+        timer = viewModelScope.launch {
+            val wait = config.config.value.capture.timerSeconds
+            try {
+                for (left in wait downTo 1) {
+                    countdown = left
+                    delay(1_000)
+                }
+            } finally {
+                countdown = null
+            }
+            capture()
+        }
     }
 
-    private suspend fun record(size: Dim) {
+    private suspend fun capture() {
+        val c = config.config.value.capture
         message = null
-        system.startRecording(videoSpec(size), deviceRotation)
+        when (tab) {
+            Tab.VIDEO -> record(size)
+            Tab.AUDIO -> system.startSoundRecording()
+            Tab.DUAL -> record(Dim(1920, 1080))
+            Tab.LAPSE -> record(size, c.lapseSpeed.toDouble())
+            Tab.SLOMO -> record(Dim(1920, 1080), c.slowSpeed.toDouble())
+            Tab.PANO -> message = system.startPanorama(PanoramaKind.SWEEP, c.sweepDegrees, c.panoramaSize, edit(crop = false))
+            Tab.SPHERE -> message = system.startPanorama(PanoramaKind.SPHERE, 360, c.panoramaSize, edit(crop = false))
+            Tab.LONG -> message = system.startLongExposure(c.longSeconds, c.longLook, c.longEv, deviceRotation, edit())
+            Tab.PHOTO, Tab.SCAN -> runCatching {
+                if (pro && bracketOn) system.takeBracket(deviceRotation, c.bracketFrames, c.bracketStops, dng, edit())
+                else listOf(system.takePhoto(deviceRotation, dng, edit(), config.config.value.style.keepOriginal))
+            }.onSuccess { photos ->
+                photos.lastOrNull { it.uri != null }?.let { lastSaved = it.uri }
+                message = photos.firstNotNullOfOrNull { it.warning }
+            }.onFailure { message = it.message }
+        }
+    }
+
+    private val dng get() = pro && state(Feature.RAW_DNG).usable
+
+    private fun edit(crop: Boolean = true) = config.config.value.capture.let {
+        PhotoEdit(if (styleActive) style else PhotoStyle(), if (crop) HudConfigCodec.ASPECTS[it.aspect] else null, it.jpegQuality)
+    }
+
+    /** Holding the shutter in photo mode. The picture already goes through the GPU, so nothing has to restart. */
+    fun quickTake(on: Boolean) {
+        viewModelScope.launch { if (on && !busy) record(Dim(1440, 1080)) else system.stopRecording() }
+    }
+
+    private suspend fun record(size: Dim, speed: Double = 1.0) {
+        message = null
+        system.startRecording(videoSpec(size), deviceRotation, speed)
     }
 
     private fun videoSpec(size: Dim) =
-        VideoSpec(size.width, size.height, if (tab == Tab.VIDEO) fps else 30, codec, audio = sound)
+        VideoSpec(size.width, size.height, if (tab == Tab.VIDEO) fps else 30, codec, audio = videoSound)
 
     /** HEVC in software cannot keep up with a camera. H.264 is the fallback every phone has. */
     fun hasEncoder(codec: VideoCodec) =
         codec == VideoCodec.H264 || system.report.encoders.any { it.hardware && it.mime.equals(codec.mime, ignoreCase = true) }
 
-    fun remainingSeconds(): Long = system.remainingSeconds(videoSpec(size).bitrate)
+    /** What still fits with the current settings, as a caption and a value. Null while the camera is closed. */
+    fun roomLeft(): Pair<String, String>? {
+        val c = config.config.value
+        val recording = system.recording.value
+        return when (tab) {
+            Tab.AUDIO -> {
+                val rate = SoundRecorder.bitrate(sound.format, system.audio.channels.coerceAtLeast(1))
+                "TIME LEFT" to StorageEstimator.label(recording.remainingSeconds ?: system.remainingSeconds(rate))
+            }
+            Tab.VIDEO, Tab.DUAL, Tab.LAPSE, Tab.SLOMO -> {
+                val video = recording.remainingSeconds ?: system.remainingSeconds(videoSpec(if (tab == Tab.DUAL) Dim(1920, 1080) else session(tab).second).let { it.bitrate + if (it.audio == AudioMode.NONE) 0 else it.audioBitrate })
+                val speed = if (tab == Tab.LAPSE) c.capture.lapseSpeed.toDouble() else if (tab == Tab.SLOMO) c.capture.slowSpeed.toDouble() else 1.0
+                "TIME LEFT" to StorageEstimator.label((video * speed).toLong())
+            }
+            else -> {
+                val copies = if (c.style.keepOriginal && !edit().changesNothing) 2 else 1
+                system.photosLeft(c.capture.jpegQuality, dng, copies)?.let { "PHOTOS" to if (it >= 10_000) "${it / 1000}k" else "$it" }
+            }
+        }
+    }
+
+    private companion object {
+        val TIMERS = listOf(0, 3, 5, 10)
+        val ASPECTS = HudConfigCodec.ASPECTS.keys.toList()
+    }
 
     override fun onCleared() {
         // viewModelScope is already gone here, and an open recording still has to be finished.

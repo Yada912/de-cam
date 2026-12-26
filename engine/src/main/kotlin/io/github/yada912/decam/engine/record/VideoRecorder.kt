@@ -41,7 +41,8 @@ data class VideoSpec(
     val audioBitrate: Int = 256_000,
 )
 
-data class RecordingProgress(val durationUs: Long, val bytes: Long, val videoFrames: Long)
+/** [frames] are pictures in a video, and samples in a recording of sound alone. */
+data class RecordingProgress(val durationUs: Long, val bytes: Long, val frames: Long)
 
 /**
  * GPU surface to encoder to MP4.
@@ -49,7 +50,7 @@ data class RecordingProgress(val durationUs: Long, val bytes: Long, val videoFra
  * The muxer rewrites the file's index about once a second, so a killed process loses the last
  * second and not the whole take. Android's own MediaMuxer writes the index only at the end.
  */
-class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
+class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) : Take {
     private val thread = HandlerThread("decam-mux").apply { start() }
     private val handler = Handler(thread.looper)
     private val clock = RecordingClock()
@@ -78,11 +79,11 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
     private var stopping = false
 
     @Volatile
-    var failure: Throwable? = null
+    override var failure: Throwable? = null
         private set
 
     @Volatile
-    var progress = RecordingProgress(0, 0, 0)
+    override var progress = RecordingProgress(0, 0, 0)
         private set
 
     private class Sample(val video: Boolean, val data: ByteBuffer, val timeUs: Long, val flags: Int)
@@ -171,7 +172,7 @@ class VideoRecorder(private val spec: VideoSpec, output: FileOutputStream) {
      * Finishes the file. Call after the GPU has stopped drawing to [inputSurface].
      * Returns true when the file is complete. Even on false it normally plays up to the last second.
      */
-    fun stop(): Boolean {
+    override fun stop(): Boolean {
         stopping = true
         handler.post {
             guarded { video.signalEndOfInputStream() }

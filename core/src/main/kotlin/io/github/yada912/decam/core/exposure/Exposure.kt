@@ -93,6 +93,22 @@ object ExposureMath {
         return SensorExposure(exposureBounds.clamp(exposure), isoBounds.clamp(iso), frameNs, limits)
     }
 
+    /** A photo has no frame rate to keep, so only the sensor limits it. [fps] still gives an angle its meaning. */
+    fun resolveStill(shutter: Shutter, iso: Int, fps: Double, exposureBounds: LongBounds, isoBounds: IntBounds): SensorExposure {
+        val wanted = when (shutter) {
+            is Shutter.Angle -> angleToExposureNs(shutter.degrees, fps)
+            is Shutter.Speed -> shutter.exposureNs
+        }
+        val slowest = maxOf(wanted, frameDurationNs(fps))
+        return resolve(Shutter.Speed(wanted), iso, NANOS_PER_SECOND.toDouble() / slowest, exposureBounds, isoBounds)
+    }
+
+    /** Full-stop shutter speeds between the sensor's limits, always including the longest. */
+    fun speedStops(bounds: LongBounds): List<Long> =
+        (generateSequence(NANOS_PER_SECOND / 8000.0) { it * 2 }.takeWhile { it <= NANOS_PER_SECOND / 15.0 }.map { it.roundToLong() }.toList() +
+            listOf(8, 4, 2).map { NANOS_PER_SECOND / it } + listOf(1L, 2, 4, 8, 15, 30, 60).map { it * NANOS_PER_SECOND } + bounds.max)
+            .filter { it in bounds.min..bounds.max }.distinct().sorted()
+
     /**
      * Keeps brightness constant when the shutter changes, by moving ISO the other way.
      * Used on the first switch from auto to manual, so the image does not jump.

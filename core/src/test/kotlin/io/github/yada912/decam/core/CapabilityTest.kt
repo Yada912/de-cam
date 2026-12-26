@@ -45,9 +45,10 @@ class CapabilityTest {
         privateSizes = budget.privateSizes + s(3840, 2160, 16_666_666), hasFlash = true, extensions = setOf("NIGHT"),
     )
 
-    private fun report(camera: CameraCaps, gpu: GpuCaps) = DeviceReport(
-        "x", "y", "z", 30, 4096, listOf(camera),
-        listOf(EncoderCaps("hw", "video/hevc", true, 4096, 2176, 100_000_000, true, mapOf("3840x2160" to 60.0, "1920x1080" to 120.0))), gpu,
+    private fun report(camera: CameraCaps, gpu: GpuCaps, concurrent: List<List<String>> = emptyList()) = DeviceReport(
+        "x", "y", "z", 30, 4096, listOf(camera, budget.copy(id = "1", facing = Facing.FRONT)),
+        listOf(EncoderCaps("hw", "video/hevc", true, 4096, 2176, 100_000_000, true, mapOf("3840x2160" to 60.0, "1920x1080" to 120.0))), gpu, gyroscope = true,
+        concurrentCameras = concurrent,
     )
 
     @Test
@@ -60,12 +61,22 @@ class CapabilityTest {
         }
         assertEquals(Availability.DEGRADED, f.getValue(Feature.ZERO_SHUTTER_LAG).availability)
         assertTrue(f.getValue(Feature.LIVE_SCOPES).usable)
+        assertEquals("not promised, still worth a try", Availability.DEGRADED, f.getValue(Feature.DUAL_CAMERA).availability)
+    }
+
+    @Test
+    fun `both cameras are promised only as a listed pair`() {
+        val gpu = GpuCaps("Mali", 3, 2, 8, false, false)
+        fun state(pairs: List<List<String>>) = FeatureResolver.resolve(budget, report(budget, gpu, pairs)).getValue(Feature.DUAL_CAMERA).availability
+        assertEquals(Availability.AVAILABLE, state(listOf(listOf("0", "2"), listOf("1", "0"))))
+        assertEquals(Availability.DEGRADED, state(listOf(listOf("0", "2"))))
+        assertEquals(Availability.UNAVAILABLE, FeatureResolver.resolve(budget, report(budget, gpu).copy(cameras = listOf(budget))).getValue(Feature.DUAL_CAMERA).availability)
     }
 
     @Test
     fun `flagship gets everything except high speed`() {
         val f = FeatureResolver.resolve(flagship, report(flagship, GpuCaps("Adreno", 3, 2, 8, true, true)))
-        assertEquals(setOf(Feature.VIDEO_120FPS, Feature.VIDEO_60FPS), f.filterValues { !it.usable }.keys)
+        assertEquals(setOf(Feature.VIDEO_120FPS, Feature.VIDEO_60FPS, Feature.SLOW_MOTION), f.filterValues { !it.usable }.keys)
     }
 
     @Test

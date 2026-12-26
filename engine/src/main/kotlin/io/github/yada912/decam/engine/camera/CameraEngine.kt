@@ -106,6 +106,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
 
     private var generation = 0
     private var device: CameraDevice? = null
+    private var partner: PartnerCamera? = null
     private var session: CameraCaptureSession? = null
     private var applier: ControlApplier? = null
     private var characteristics: CameraCharacteristics? = null
@@ -127,6 +128,9 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     private var manualExposure: SensorExposure? = null
     private val captureLock = Mutex()
 
+    @Volatile
+    var jpegQuality = 95
+
     private val _state = MutableStateFlow<CameraState>(CameraState.Closed)
     val state: StateFlow<CameraState> = _state.asStateFlow()
     private val _telemetry = MutableStateFlow<Telemetry?>(null)
@@ -134,9 +138,11 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     private val _controls = MutableStateFlow(CameraControls())
     val controls: StateFlow<CameraControls> = _controls.asStateFlow()
 
-    fun open(lens: LensOption, caps: CameraCaps, request: SessionRequest, totalRamMb: Long) {
+    /** [partner] is a second camera to run along. Both are opened before either is set up, as Android requires. */
+    internal fun open(lens: LensOption, caps: CameraCaps, request: SessionRequest, totalRamMb: Long, partner: PartnerCamera? = null) {
         handler.post {
             closeNow()
+            this.partner = partner
             val current = ++generation
             openedAtMs = SystemClock.elapsedRealtime()
             this.lens = lens
@@ -167,7 +173,11 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                 override fun onOpened(camera: CameraDevice) {
                     if (current != generation) return camera.close()
                     device = camera
-                    configure(plans, 0, current)
+                    val second = partner ?: return configure(plans, 0, current)
+                    second.open(handler) {
+                        if (current == generation) configure(plans, 0, current)
+                        if (current == generation) second.start()
+                    }
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
@@ -381,27 +391,32 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     /**
      * Takes a photo. Uses a frame from before the press when one is good enough, otherwise captures
      * a new one. [deviceRotation] is 0, 90, 180 or 270, clockwise from the phone's natural position.
+     * [exposure] replaces the current exposure for this photo only.
      */
-    suspend fun takePhoto(deviceRotation: Int, wantDng: Boolean = false): Photo {
+    suspend fun takePhoto(deviceRotation: Int, wantDng: Boolean = false, exposure: ExposureControl? = null): Photo {
         // SENSOR_TIMESTAMP uses one of two clocks. Both are read now, before any waiting.
         val pressedBoot = SystemClock.elapsedRealtimeNanos()
         val pressedMono = System.nanoTime()
         return captureLock.withLock {
             val done = CompletableDeferred<Photo>()
+            val wanted = _controls.value.let { if (exposure == null) it else it.copy(exposure = exposure) }
+            val sensor = applier?.manual(wanted, still = true)
+            // The viewfinder cannot hold an exposure longer than a frame, so no buffered frame has it.
+            val longer = sensor != null && sensor.exposureNs > (applier?.manual(wanted, still = false)?.takeIf { wanted.exposure is ExposureControl.Manual }?.exposureNs ?: 0)
             handler.post {
                 val pressed = if (sensorUsesBootClock()) pressedBoot else pressedMono
                 try {
                     val flashNeeded = _controls.value.flash == FlashControl.ON || _controls.value.flash == FlashControl.AUTO
                     // A buffered frame never saw the flash, and RAW is not buffered.
-                    val buffered = if (flashNeeded || wantDng) null else ring?.take(pressed)
+                    val buffered = if (flashNeeded || wantDng || exposure != null || longer) null else ring?.take(pressed)
                     if (buffered != null) fromRing(buffered.first, buffered.second, pressed, deviceRotation, done)
-                    else captureNew(pressed, deviceRotation, wantDng, done)
+                    else captureNew(pressed, deviceRotation, wantDng, done, wanted)
                 } catch (e: Exception) {
                     done.completeExceptionally(CaptureException("Capture failed: ${e.message}"))
                 }
             }
             try {
-                withTimeout(CAPTURE_TIMEOUT_MS) { done.await() }
+                withTimeout(CAPTURE_TIMEOUT_MS + (sensor?.exposureNs ?: 0) / 1_000_000 * 3) { done.await() }
             } catch (_: TimeoutCancellationException) {
                 throw CaptureException("The camera did not deliver the photo in time")
             }
@@ -429,7 +444,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         val target = jpegReader
         if (writer == null || result == null || target == null) {
             image.close()
-            captureNew(pressed, deviceRotation, false, done)
+            captureNew(pressed, deviceRotation, false, done, _controls.value)
             return
         }
         expectJpeg(target, null, done) { bytes, _ -> Photo(bytes, null, lag, ZslMode.PRIVATE_REPROCESS, rotation) }
@@ -438,11 +453,11 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         val builder = device!!.createReprocessCaptureRequest(result)
         builder.addTarget(target.surface)
         builder.set(CaptureRequest.JPEG_ORIENTATION, rotation)
-        builder.set(CaptureRequest.JPEG_QUALITY, JPEG_QUALITY)
+        builder.set(CaptureRequest.JPEG_QUALITY, jpegQuality.toByte())
         session!!.capture(builder.build(), failureCallback(done), handler)
     }
 
-    private fun captureNew(pressed: Long, deviceRotation: Int, wantDng: Boolean, done: CompletableDeferred<Photo>) {
+    private fun captureNew(pressed: Long, deviceRotation: Int, wantDng: Boolean, done: CompletableDeferred<Photo>, controls: CameraControls) {
         val target = jpegReader ?: throw CaptureException("Photos are not available in this mode")
         val raw = rawReader.takeIf { wantDng }
         val rotation = jpegRotation(deviceRotation)
@@ -454,10 +469,10 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         val builder = device!!.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
         builder.addTarget(target.surface)
         raw?.let { builder.addTarget(it.surface) }
-        applier!!.apply(builder, _controls.value, still = true)
-        if (mode == ZslMode.HAL_MANAGED) builder.set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
+        val manual = applier!!.apply(builder, controls, still = true)
+        if (mode == ZslMode.HAL_MANAGED && manual == null) builder.set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
         builder.set(CaptureRequest.JPEG_ORIENTATION, rotation)
-        builder.set(CaptureRequest.JPEG_QUALITY, JPEG_QUALITY)
+        builder.set(CaptureRequest.JPEG_QUALITY, jpegQuality.toByte())
         session!!.capture(builder.build(), object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(s: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                 pendingResult?.invoke(result)
@@ -542,7 +557,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         ) { "Unexpected YUV layout" }
         val out = ByteArrayOutputStream(image.width * image.height / 3)
         YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
-            .compressToJpeg(Rect(0, 0, image.width, image.height), JPEG_QUALITY.toInt(), out)
+            .compressToJpeg(Rect(0, 0, image.width, image.height), jpegQuality, out)
         return out.toByteArray()
     }
 
@@ -568,6 +583,8 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     }
 
     private fun closeNow() {
+        partner?.close()
+        partner = null
         runCatching { session?.close() }
         session = null
         // Closing the device waits for its last buffers, so the readers must outlive it.
@@ -618,6 +635,5 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
 
     private companion object {
         const val CAPTURE_TIMEOUT_MS = 6_000L
-        const val JPEG_QUALITY: Byte = 95
     }
 }
