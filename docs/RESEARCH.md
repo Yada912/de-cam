@@ -38,3 +38,21 @@ one model per script, and only Latin is included here. Affects D8.
 [FragmentedMp4Muxer](https://developer.android.com/reference/androidx/media3/muxer/FragmentedMp4Muxer)
 is the alternative, but fragmented files open in fewer editors. The one-second index update of
 `Mp4Muxer` was read in the 1.11.2 source and then confirmed by a test. Affects D6.
+
+## R8 Apple's camera apps
+[Photographic Styles](https://support.apple.com/en-is/guide/iphone/iph629d2cd37/ios): a pad for tone and
+colour plus a strength slider. [Final Cut Camera](https://support.apple.com/en-nz/120849): peaking, zebra,
+false colour, meters and recording time left.
+
+## R9 Photo spheres
+[Photo Sphere metadata](https://developers.google.com/streetview/spherical-metadata) tells viewers that a
+picture is a sphere. Affects D14.
+
+## R10 Two cameras at once
+[Concurrent streaming](https://source.android.com/docs/core/camera/concurrent-streaming): from Android 11 a
+phone can list pairs that work. All cameras must be open before any is configured. Affects D17.
+
+## R11 Microphones
+[AudioManager](https://developer.android.com/reference/android/media/AudioManager): a Bluetooth microphone
+needs the headset's call connection, with call quality. [Raw source](https://developer.android.com/reference/android/media/MediaRecorder.AudioSource)
+is only promised by some phones. Affects D16.

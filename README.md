@@ -3,10 +3,14 @@
 An Android camera with two faces: a quick everyday camera, and a cinema camera with manual control
 and monitoring. A scanner for codes, products and text runs in the background of both.
 
-First pass: the camera, GPU, recording and scanning engine, with a skeleton UI. It runs on the
+Ten modes: photo, video, scan, audio, both cameras, panorama, photo sphere, long exposure, time-lapse
+and slow motion. The UI is a skeleton. It runs on the
 emulator and has **not been tried on a real phone yet**. See [docs/STATUS.md](docs/STATUS.md).
 
-![Snap, Pro while recording, Pro, Scan](docs/images/screens.png)
+![Every Snap tab](docs/images/screens-snap.jpg)
+
+More pictures: [Pro](docs/images/screens-pro.jpg), [settings](docs/images/screens-settings.jpg), and a
+[panorama](docs/images/panorama.jpg) and [photo sphere](docs/images/sphere.jpg) taken in the emulator's room.
 
 ## Build
 

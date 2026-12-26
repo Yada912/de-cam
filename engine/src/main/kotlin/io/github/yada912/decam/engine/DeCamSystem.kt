@@ -492,7 +492,7 @@ class DeCamSystem(context: Context) {
 
     private fun longSize() = if (report.totalRamMb < 3_500) Dim(2048, 1536) else if (report.totalRamMb < 7_000) Dim(2592, 1944) else Dim(3264, 2448)
 
-    private fun stillPixels(): Long? = (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.STILL_JPEG)?.pixels
+    private fun stillPixels(): Long? = if (mode == CaptureMode.LONG) longSize().pixels else (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.STILL_JPEG)?.pixels
 
     /** About how many more photos fit, or null while the camera is closed. */
     fun photosLeft(quality: Int, dng: Boolean, copies: Int = 1): Long? {

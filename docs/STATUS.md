@@ -4,11 +4,17 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Proven on the emulator
 
-- All unit tests in `core`, and 18 device tests in `engine`.
+- All 60 unit tests in `core`, and 35 device tests in `engine`.
 - GPU: picture upright, LUT within 2 of 255 of the CPU version, false colour, zebra, peaking, histogram and parade.
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
 - The optimised release build starts, shows the camera, takes photos, records and scans without a crash.
+- Panorama and photo sphere, taken live while the emulated phone was turned. The sphere still has small steps at a few edges.
+- Long exposure (10 s live), light trails, time-lapse, half-speed video and bracketing, each saved to a file.
+- Styles: a saved photo differs from the viewfinder by at most 1 of 255.
+- Both cameras in one video, and swapping them while recording.
+- Sound alone as WAV and M4A. Changing the microphone setting and the filters during a take does not interrupt it.
+- The Pro screens for peaking, clipping, sharpness and histogram. Photos and time left in every mode.
 
 ## Not proven
 
@@ -20,15 +26,21 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 | Photo buffer levels 1 to 3 | The emulator only does the ordinary capture |
 | Lens switching | One back lens on the emulator |
 | Front camera video held sideways | Reasoned, not seen |
+| Wired, USB and Bluetooth microphones | The emulator has one built-in microphone and a silent room |
+| Both cameras on a phone | Many cheaper phones refuse. The app then says so and records with one |
+| Exposures of minutes and hours | Only seconds were tried |
+| Real gaps between long exposure frames | The emulator gathers light 8% of the time. A phone should do far better |
+| Slow motion in the app | Greyed out, because the emulator camera has no 1080p. The engine test covers half speed |
 | Heat, battery, dropped frames, sound sync over long takes | Needs a phone and time |
 | Start under one second | 0.6 to 2.7 s on the emulator, which says little about a phone |
 
 ## Not built
 
-- 10-bit video, 120 fps, live photos, 16:9 photos, photographic styles in saved photos (the GPU has them for video only)
-- Night and burst merging, phone maker extensions, picking a microphone, scan history
+- 10-bit video, 120 fps, live photos, portrait blur
+- Night burst merging, phone maker extensions, scan history
+- Two microphones at once, listening on headphones, recording with the screen off
 - A landscape layout. The UI is portrait, but photos and videos are saved the way the phone is held
-- Most of the visual settings editor. The JSON editor covers every value
+- A few settings that only the JSON editor reaches
 
 ## Known limits
 

@@ -11,3 +11,7 @@ About ten minutes. The first step matters most, because it decides what Pro can 
 7. Pro: try shutter, ISO, focus and WB. Greyed-out controls say why when tapped.
 8. Scan five things at home, with at least two that are not food.
 9. While recording, swipe the app away from recents. Open the video in the gallery.
+10. Audio: plug in or pair a microphone. Does it appear in the list, and does "Listening to" change when you pick it?
+11. Dual: does the second picture appear, or does the app say that the phone refuses?
+12. Pano: a slow half turn outdoors. Then 360, and aim at every dot. Look for doubled edges.
+13. Long: 30 seconds on a tripod in the dark. Note the "light gathered" share.

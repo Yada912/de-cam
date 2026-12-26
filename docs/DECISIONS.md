@@ -51,3 +51,26 @@ Changing between photo and video does restart it, because the picture shape chan
 
 ## D12 PolyForm Noncommercial 1.0.0
 Chosen by the owner, and the same as card-scanner.
+
+## D13 Long exposures are added up from many frames
+Phone sensors stop at a fraction of a second to about 30 s. Adding frames has no such limit, shows
+progress, and can be stopped early. The cost is small gaps between frames, which the app shows as a share.
+
+## D14 One stitcher for sweeps and spheres
+Every frame lands on one equirectangular canvas. The gyroscope aims, the picture corrects.
+
+## D15 The lens is measured, not believed
+The emulator reports a lens about half as long as the real one, which doubled every edge. The first
+turn is compared with the gyroscope to find the true focal length. A plain wall leaves the reported one.
+
+## D16 Sound is processed in one chain, before the split
+Audio tab and video share gain, cuts, hum filter, equaliser and limiter. Clipping is judged on the raw
+input, because a limiter hides it. The microphone changes without a restart. Its source type cannot.
+
+## D17 Two cameras are drawn into one video
+One file, one encoder, and the layout can change while recording. Phones that do not promise two
+cameras are still tried, and fall back to one with a message.
+
+## D18 Time left starts from the set bitrate
+It moves to the measured rate over a minute and never assumes less than a third of the set rate. A quiet
+start used to promise a day.
