@@ -6,6 +6,7 @@ noncommercial purpose. Commercial use needs separate written permission from the
 
 The app also contains software under other terms, which keep applying to those parts:
 - AndroidX, Jetpack Compose, Media3, Kotlin and kotlinx libraries: Apache License 2.0
-- Google ML Kit: ML Kit Terms of Service (https://developers.google.com/ml-kit/terms)
+- Google ML Kit: ML Kit Terms of Service (https://developers.google.com/ml-kit/terms).
+  It sends device and usage data to Google (https://developers.google.com/ml-kit/android-data-disclosure)
 Product data comes from Open Food Facts and its sister projects: Open Database License
 (https://openfoodfacts.org/terms-of-use).

@@ -50,7 +50,7 @@ Both modes use the same controls. Switching changes the chrome only and never re
 Changing between photo and video does restart it, because the picture shape changes.
 
 ## D12 PolyForm Noncommercial 1.0.0
-Chosen by the owner, and the same as card-scanner.
+Chosen by the owner, and the same as card-scanner. The source is open, and commercial use needs permission.
 
 ## D13 Long exposures are added up from many frames
 Phone sensors stop at a fraction of a second to about 30 s. Adding frames has no such limit, shows

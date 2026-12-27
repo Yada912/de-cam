@@ -6,11 +6,16 @@ or a scanner never adds a camera stream, which is what keeps weak phones inside 
 ```
 CameraEngine ── PRIV stream ──> RenderEngine ──> viewfinder (LUT, peaking, zebra, scopes)
      │                               ├─────────> VideoRecorder ──> MP4 (LUT only if baked in)
-     │                               └─────────> VisionPipeline ──> Detection ──> ProductRepository
+     │                               ├─────────> VisionPipeline ──> Detection ──> ProductRepository
+     │                               └─────────> FrameTap ──> LongExposure, PanoramaCapture ──> C++ ──> photo
      └── JPEG / RAW / ZSL ring ──> photo
 ```
 
 `DeCamSystem` is the one entry point. The UI reads its flows and calls its functions, and holds no camera code.
+
+A second camera (`PartnerCamera`) adds its own stream, and the GPU draws both into one picture.
+Sound takes its own way: `AudioCapture` ──> `SoundChain` ──> `VideoRecorder` or `SoundRecorder`.
+Faces come with the camera's results, so `FaceFollower` needs no picture at all.
 
 ## Threads
 

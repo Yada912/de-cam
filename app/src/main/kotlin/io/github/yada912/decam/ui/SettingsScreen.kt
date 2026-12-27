@@ -164,7 +164,7 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Choice(listOf("snap", "pro"), config.behavior.startupMode) { v -> set { it.copy(behavior = it.behavior.copy(startupMode = v)) } }
             Toggle("Scan while shooting", config.behavior.backgroundScanning) { v -> set { it.copy(behavior = it.behavior.copy(backgroundScanning = v)) } }
             Toggle("Look up products online", config.behavior.productLookup) { v -> set { it.copy(behavior = it.behavior.copy(productLookup = v)) } }
-            Text("A product barcode is sent to Open Food Facts. Nothing else leaves the phone.", style = hud.label, color = hud.dim)
+            Text("Sends the number of a product barcode to Open Food Facts. Photos, video and sound never leave the phone. Google's scanning library sends device and usage data to Google.", style = hud.label, color = hud.dim)
             Toggle("Haptics", config.behavior.haptics) { v -> set { it.copy(behavior = it.behavior.copy(haptics = v)) } }
         }
         JsonEditor(model, config)
@@ -289,7 +289,10 @@ private fun Audit(model: CameraModel) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val json by produceState("") { value = withContext(Dispatchers.Default) { model.system.diagnosticsJson() } }
+    val context = LocalContext.current
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
     Section("This phone") {
+        Text("de-cam ${version.orEmpty()}, free for noncommercial use", style = hud.label, color = hud.dim)
         with(model.system.report) { Text("$manufacturer $model, Android API $sdk, $soc, ${totalRamMb / 1024.0f} GB".replace(Regex("(\\.\\d)\\d* GB"), "$1 GB"), style = hud.body) }
         val features = model.system.features.value
         features.forEach { (feature, state) ->

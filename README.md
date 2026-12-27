@@ -1,24 +1,49 @@
 # de-cam
 
-An Android camera with two faces: a quick everyday camera, and a cinema camera with manual control
-and monitoring. A scanner for codes, products and text runs in the background of both.
+**Version 0.1.** An Android camera with two faces: a quick everyday camera, and a cinema camera with
+manual control and monitoring. A scanner for codes, products and text runs behind both.
 
-Ten modes: photo, video, scan, audio, both cameras, panorama, photo sphere, long exposure, time-lapse
-and slow motion. The UI is a skeleton. It runs on the
-emulator and has **not been tried on a real phone yet**. See [docs/STATUS.md](docs/STATUS.md).
+> **Early version.** It passes its tests on an emulator and has **not been proven on a real phone yet**.
+> [Status](docs/STATUS.md) says what works, what is unproven and what is missing.
 
 ![Every Snap tab](docs/images/screens-snap.jpg)
 
 More pictures: [Pro](docs/images/screens-pro.jpg), [settings](docs/images/screens-settings.jpg), and a
 [panorama](docs/images/panorama.jpg) and [photo sphere](docs/images/sphere.jpg) taken in the emulator's room.
 
+## What it does
+
+- **Ten modes:** photo, video, scan, audio, both cameras at once, panorama, 360 photo sphere, long
+  exposure up to 12 hours, time-lapse and slow motion.
+- **Focus:** automatic, on a face that it follows, on a point you tap or lock, or by hand.
+- **Snap:** photo styles on a grid pad, crop shapes, brightness and a self-timer.
+- **Pro:** shutter, ISO, focus and white balance by hand, LUTs, bracketing, and small live screens for
+  peaking, clipping, sharpness, false colour, zoom and scopes.
+- **Sound:** choice of microphone, gain, equaliser, cuts, hum filter and limiter, as WAV or M4A.
+- **Space left:** how many photos or how much video still fits, after the space you keep free.
+
+What a phone cannot do is greyed out, with the reason. The [user guide](docs/USER_GUIDE.md) explains every mode.
+
+## Install
+
+You need Android 8.0 or newer. There is no ready-made download yet, so build it. Connect a phone with
+USB debugging on, then run:
+
+```
+./gradlew :app:installDebug
+```
+
+On a real phone, [this short test](docs/PHONE_TEST.md) is the most useful thing you can do for the project.
+
 ## Build
 
-Open the folder in Android Studio, or with JDK 17 or newer and the Android SDK (platform 37, NDK 27.1):
+Open the folder in Android Studio, or use JDK 17 or newer with the Android SDK (platform 37, NDK
+27.1.12297006, CMake 3.22.1). Set `ANDROID_HOME`, or write `sdk.dir=...` in `local.properties`. On
+Windows use `gradlew.bat`.
 
 ```
 ./gradlew :core:test                          # logic, no phone needed
-./gradlew :app:installDebug                   # the app
+./gradlew :app:assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :engine:connectedDebugAndroidTest   # GPU, camera and recording, on a phone or emulator
 ```
 
@@ -29,14 +54,34 @@ The live histogram needs OpenGL ES 3.1. The emulator offers it with
 
 | Folder | What it holds |
 | --- | --- |
-| `core` | Plain Kotlin rules: exposure, colour, LUTs, buffer choice, barcodes, storage, settings |
-| `engine` | Everything Android: Camera2, OpenGL ES, encoders, ML Kit, product lookup |
-| `app` | The skeleton UI, in the card-scanner style |
-| `docs` | [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [research](docs/RESEARCH.md), [status](docs/STATUS.md), [phone test](docs/PHONE_TEST.md) |
+| `core` | Plain Kotlin rules: exposure, focus, colour, stitching guides, sound, barcodes, settings |
+| `engine` | Everything Android: Camera2, OpenGL ES, C++ stitching, encoders, ML Kit, product lookup |
+| `app` | The skeleton UI |
+| `docs` | [User guide](docs/USER_GUIDE.md), [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [research](docs/RESEARCH.md), [status](docs/STATUS.md), [phone test](docs/PHONE_TEST.md) |
 | `graphify-out` | Knowledge graph of the code and these notes. Open `graph.html` |
+
+Changes are listed in the [changelog](CHANGELOG.md).
+
+## Privacy
+
+Photos, video and sound stay on the phone. Two things use the internet:
+
+- The number of a product barcode goes to Open Food Facts to find its name. You can switch this off in Settings.
+- Google's ML Kit, which reads codes and text on the phone, sends
+  [device and usage data](https://developers.google.com/ml-kit/android-data-disclosure) to Google.
+
+## Improve it
+
+People and AI agents are both welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Agents should
+read [AGENTS.md](AGENTS.md), which holds the whole workflow.
 
 ## Licence
 
-[PolyForm Noncommercial 1.0.0](LICENSE). The source is open to read, change and share, but not for
-commercial use. Because of that limit it is "source available" and not "open source" as the Open
-Source Initiative defines it. See [NOTICE](NOTICE) for the parts under other terms.
+[PolyForm Noncommercial 1.0.0](LICENSE).
+
+- **You may** use, study, change and share it for any noncommercial purpose. Pass on the licence and the
+  "Required Notice" line in [NOTICE](NOTICE) with every copy.
+- **You may not** use it commercially without separate written permission from the owner.
+
+The source is open to everyone. Because of the commercial limit it is called "source available", and not
+"open source" as the Open Source Initiative defines it. The [licence text](LICENSE) decides, not this summary.

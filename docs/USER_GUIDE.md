@@ -1,0 +1,61 @@
+# User guide
+
+For version 0.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
+
+## The basics
+
+- **Snap and Pro:** the button at the bottom right switches between them. Snap keeps it simple. Pro adds manual control and monitoring.
+- **Modes:** the strip under the shutter. Settings, "Modes" chooses which ones are shown.
+- **Hide everything:** double-tap the picture. Double-tap again to bring the buttons back.
+- **Quick video:** in Photo, hold the shutter button to record and let go to stop.
+- **Photos or time left:** at the top. It already leaves out the space you keep free under Settings, "Storage".
+
+Photos are saved in `DCIM/de-cam` and videos in `Movies/de-cam`. Sound goes to `Recordings/de-cam`, or to
+`Music/de-cam` before Android 12.
+
+## Focus
+
+| You do | It does |
+| --- | --- |
+| Nothing | Focuses by itself. It stays on the largest face if the lens can find faces |
+| Tap a face | Stays on that face |
+| Tap anywhere else | Focuses there for 5 seconds. Settings, "Focus" changes the time |
+| Press and hold | Locks focus and brightness there, until you tap "Focus locked" |
+| Pro, Focus | Whole picture, faces, or a distance by hand |
+
+## Modes
+
+| Mode | How to use it |
+| --- | --- |
+| Photo | "Style" opens the looks. Move the dot on the grid for tone and colour, and set how strong it is. "Save look" keeps yours |
+| Video | Pro sets size, codec, frame rate, shutter angle and LUT |
+| Scan | Point at a barcode, QR code or text, then tap the result |
+| Audio | Sound only. See below |
+| Dual | Both cameras in one video, in a corner or split. The switch button swaps them, also while recording |
+| Pano | Press the shutter, then turn slowly. It ends at the angle you chose, or when you press again |
+| 360 | Press the shutter, then aim the ring at each dot until none is left. Stand still and turn around the phone |
+| Long | Choose a time or type one, such as `45s`, `2m` or `1h 30m`, up to 12 hours. Use a tripod. "Trails" keeps lights as lines and "Night" gathers more light |
+| Lapse | A time-lapse, 5 to 900 times faster. Settings has every speed in between |
+| Slo-mo | Half speed, from 60 frames a second |
+
+## Pro monitoring
+
+"Screens" chooses the small live pictures. Tap one to enlarge it and again to shrink it.
+
+- **Peaking** colours sharp edges, and **In focus** maps sharpness from blue to red.
+- **Clipping** marks what is lost to pure white or black. **Zebra** stripes a range of brightness you set.
+- **False colour** shows exposure as colours.
+- **Histogram**, **waveform**, **RGB parade** and **vectorscope** measure brightness and colour.
+
+These are never saved in your photos or videos. A LUT is saved only when it says "Recorded".
+
+## Sound
+
+The Audio tab and the sound panel in video share the same controls: microphone, gain, equaliser, low and high
+cut, hum filter and limiter. A wired, USB or Bluetooth microphone appears in the list when it is connected.
+Bluetooth microphones only have call quality on most phones. Time-lapse and slow motion are silent.
+
+## Make it yours
+
+Settings changes colours, sizes, buttons and modes. The same settings can be edited, exported and imported as
+JSON at the bottom. A mistake there is explained and never replaces what works.
