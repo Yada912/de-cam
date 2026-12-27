@@ -26,12 +26,11 @@ What a phone cannot do is greyed out, with the reason. The [user guide](docs/USE
 
 ## Install
 
-You need Android 8.0 or newer. There is no ready-made download yet, so build it. Connect a phone with
-USB debugging on, then run:
+**[Download de-cam.apk](https://github.com/Yada912/de-cam/releases/latest/download/de-cam.apk)** on your phone and open it.
+You need Android 8.0 or newer. Android may ask you to allow installs from your browser, and Play Protect may
+warn you, because the app is not from the Play Store. Older versions are under [Releases](https://github.com/Yada912/de-cam/releases).
 
-```
-./gradlew :app:installDebug
-```
+Downloads are signed with a [public test key](docs/DECISIONS.md), so only trust the ones on this page.
 
 On a real phone, [this short test](docs/PHONE_TEST.md) is the most useful thing you can do for the project.
 
@@ -43,7 +42,7 @@ Windows use `gradlew.bat`.
 
 ```
 ./gradlew :core:test                          # logic, no phone needed
-./gradlew :app:assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:installDebug                   # onto a phone with USB debugging on
 ./gradlew :engine:connectedDebugAndroidTest   # GPU, camera and recording, on a phone or emulator
 ```
 

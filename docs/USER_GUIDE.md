@@ -2,6 +2,11 @@
 
 For version 0.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
 
+## Install
+
+[Download de-cam.apk](https://github.com/Yada912/de-cam/releases/latest/download/de-cam.apk) on your phone, open it, and allow the
+camera and microphone. A newer version installs over the old one and keeps your settings.
+
 ## The basics
 
 - **Snap and Pro:** the button at the bottom right switches between them. Snap keeps it simple. Pro adds manual control and monitoring.

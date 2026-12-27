@@ -83,3 +83,10 @@ times a second. ML Kit could find faces on phones without this, but it would add
 ## D20 A focus area is taken back with a full-size one of no weight
 The emulator camera keeps the last area when none is sent, or when an empty one is sent. Without this,
 focus stayed where a face or a tap had been.
+
+## D21 Downloads are signed with a public test key
+Android only updates an app when both versions have the same signature. A key made anew for each build would
+force people to uninstall first, and a private key needs the owner to store a secret. So the test key is in the
+repository, and the download has its own app id, `io.github.yada912.decam.preview`. Anyone can sign with that
+key, so only the project's own release page can be trusted. A private key belongs to `io.github.yada912.decam`,
+before the app goes to a store. The two can be installed side by side.

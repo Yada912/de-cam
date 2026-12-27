@@ -10,6 +10,8 @@ captures/
 local.properties
 keystore.properties
 *.keystore
+# The public test key for the downloads on GitHub. See D21.
+!app/preview.keystore
 *.jks
 *.p12
 *.pem

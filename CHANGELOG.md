@@ -3,6 +3,7 @@
 ## 0.1 (27 December 2026)
 
 First public version. Tested on an emulator only.
+[Download](https://github.com/Yada912/de-cam/releases/tag/v0.1).
 
 - Camera engine on Camera2 with one stream shared by viewfinder, video, scanner and monitors.
 - Modes: photo, video, scan, audio, both cameras, panorama, photo sphere, long exposure, time-lapse, slow motion.

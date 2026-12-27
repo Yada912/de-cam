@@ -2,7 +2,7 @@
 
 About ten minutes. The first step matters most, because it decides what Pro can be.
 
-1. Install with `./gradlew :app:installDebug`. Allow camera and microphone.
+1. Install [de-cam.apk](https://github.com/Yada912/de-cam/releases/latest/download/de-cam.apk), or build it with `./gradlew :app:installDebug`. Allow camera and microphone.
 2. Settings, then "This phone", then **Copy full audit**. Send that text. It holds no personal data: the model, camera and encoder abilities.
 3. Photo: take five of a moving hand. Is the moment the one you pressed for?
 4. Turn the phone sideways and take a photo and a video. Do both open the right way up?

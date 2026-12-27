@@ -74,6 +74,13 @@ One test class: add `-Pandroid.testInstrumentationRunnerArguments.class=io.githu
 - On Windows, outside Android Studio, Gradle can fail with "Unable to establish loopback connection". Set
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=<a short folder path>` first.
 
+## Releasing, when the owner asks for it
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and add the version to `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
+2. Install `./gradlew :app:assemblePreview` on an emulator or phone and use it. This is the exact build people download.
+3. Push `main`, then a tag with the same version, such as `v0.2`. `.github/workflows/release.yml` builds and publishes it.
+4. Download the published file and install it over the last version.
+
 ## Good next tasks
 
 1. Fix what the first real phone shows. `docs/PHONE_TEST.md` is the list to try.

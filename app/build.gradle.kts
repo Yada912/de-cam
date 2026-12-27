@@ -15,12 +15,30 @@ android {
         versionName = "0.1"
     }
 
+    signingConfigs {
+        // This key is public on purpose, so that every download can update the one before it.
+        // It proves nothing about who built an app, so it must never sign the real one.
+        create("preview") {
+            storeFile = file("preview.keystore")
+            storePassword = "decam-preview"
+            keyAlias = "preview"
+            keyPassword = "decam-preview"
+        }
+    }
+
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        // The download on GitHub: the release build under its own name, so it can sit beside the real one.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName("preview")
+            matchingFallbacks += "release"
         }
     }
 

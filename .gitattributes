@@ -5,3 +5,4 @@ gradlew text eol=lf
 *.png binary
 graphify-out/graph.json linguist-generated
 graphify-out/graph.html linguist-generated
+*.keystore binary
