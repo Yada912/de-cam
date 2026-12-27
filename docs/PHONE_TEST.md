@@ -15,3 +15,5 @@ About ten minutes. The first step matters most, because it decides what Pro can 
 11. Dual: does the second picture appear, or does the app say that the phone refuses?
 12. Pano: a slow half turn outdoors. Then 360, and aim at every dot. Look for doubled edges.
 13. Long: 30 seconds on a tripod in the dark. Note the "light gathered" share.
+14. Focus: point at a face. Do corners appear around it, and do they stay on while the person walks? Try two people, and tap the smaller one.
+15. Press and hold on something near, wait for "Focus locked", then move the phone. Focus and brightness should not change.

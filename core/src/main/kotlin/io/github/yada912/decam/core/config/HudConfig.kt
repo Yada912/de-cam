@@ -26,6 +26,7 @@ data class HudConfig(
     val audio: SoundConfig = SoundConfig(),
     val dual: DualConfig = DualConfig(),
     val storage: StorageConfig = StorageConfig(),
+    val focus: FocusConfig = FocusConfig(),
     val behavior: BehaviorConfig = BehaviorConfig(),
 )
 
@@ -129,6 +130,15 @@ data class CaptureConfig(
 data class StorageConfig(
     /** Space that photos and video never touch. */
     val reserveMb: Int = 500,
+)
+
+@Serializable
+data class FocusConfig(
+    /** Automatic focus prefers faces, where the phone can find them. */
+    val faces: Boolean = true,
+    val showFaces: Boolean = true,
+    /** How long a tapped point holds before automatic focus returns. 0 keeps it until the next tap or mode. */
+    val tapSeconds: Int = 5,
 )
 
 @Serializable
@@ -251,6 +261,7 @@ object HudConfigCodec {
             range("capture.sweepDegrees", sweepDegrees.toFloat(), 60f, 360f)
             choice("capture.panoramaSize", panoramaSize, setOf("small", "auto", "large"))
         }
+        range("focus.tapSeconds", config.focus.tapSeconds.toFloat(), 0f, 60f)
         with(config.audio) {
             choice("audio.source", source, setOf("camera", "voice", "raw"))
             choice("audio.format", format, setOf("wav24", "wav16", "m4a"))

@@ -119,6 +119,10 @@ class CapabilityScanner(private val context: Context) {
                 it == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE ||
                     it == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED
             },
+            findsFaces = c.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES).orEmptyInts()
+                .any { it != CameraMetadata.STATISTICS_FACE_DETECT_MODE_OFF },
+            focusRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0,
+            exposureRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
             evSteps = ev?.upper ?: 0,
             evStepSize = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toDouble() ?: 0.0,
             zoomMin = zoom?.lower ?: 1f,

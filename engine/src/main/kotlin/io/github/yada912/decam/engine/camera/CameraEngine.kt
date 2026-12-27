@@ -31,6 +31,7 @@ import android.os.SystemClock
 import android.view.Surface
 import io.github.yada912.decam.core.capability.CameraCaps
 import io.github.yada912.decam.core.capability.Dim
+import io.github.yada912.decam.core.capability.Facing
 import io.github.yada912.decam.core.capability.FeatureResolver
 import io.github.yada912.decam.core.capability.LensOption
 import io.github.yada912.decam.core.capability.SessionPlan
@@ -41,6 +42,9 @@ import io.github.yada912.decam.core.capability.ZslMode
 import io.github.yada912.decam.core.color.RgbGains
 import io.github.yada912.decam.core.color.WhiteBalanceAnchor
 import io.github.yada912.decam.core.exposure.SensorExposure
+import io.github.yada912.decam.core.frame.FrameRect
+import io.github.yada912.decam.core.frame.FrameGeometry
+import io.github.yada912.decam.core.focus.FaceFollower
 import io.github.yada912.decam.core.zsl.FrameQuality
 import io.github.yada912.decam.core.zsl.ZslRing
 import io.github.yada912.decam.engine.gl.RenderEngine
@@ -71,10 +75,15 @@ data class Telemetry(
     val frameDurationNs: Long?,
     val focusDiopters: Float?,
     val focused: Boolean?,
+    /** A locked point has settled, so focus and brightness stay. */
+    val exposureHeld: Boolean,
     val aperture: Float?,
     /** Set in manual mode, with the limits that changed what was asked for. */
     val manual: SensorExposure?,
 )
+
+/** The faces in the picture, 0..1 from the top left of the upright view. */
+data class Faces(val boxes: List<FrameRect> = emptyList(), val followed: FrameRect? = null)
 
 class Photo(
     val jpeg: ByteArray?,
@@ -138,6 +147,14 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     private val _controls = MutableStateFlow(CameraControls())
     val controls: StateFlow<CameraControls> = _controls.asStateFlow()
 
+    private val _faces = MutableStateFlow(Faces())
+    val faces: StateFlow<Faces> = _faces.asStateFlow()
+    private val follower = FaceFollower()
+    private var facesAtMs = 0L
+
+    /** Lets a test play the phone's face detector. Boxes in the upright view. */
+    internal var faceSource: ((CaptureResult) -> List<FrameRect>)? = null
+
     /** [partner] is a second camera to run along. Both are opened before either is set up, as Android requires. */
     internal fun open(lens: LensOption, caps: CameraCaps, request: SessionRequest, totalRamMb: Long, partner: PartnerCamera? = null) {
         handler.post {
@@ -148,7 +165,8 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
             this.lens = lens
             this.caps = caps
             video = request.video
-            _controls.value = _controls.value.copy(zoomRatio = if (lens.cameraId == caps.id) lens.zoomRatio else 1f, fps = request.fps.toInt())
+            val focus = _controls.value.focus.let { if (it is FocusControl.Point) FocusControl.Continuous else it } // The place means nothing to another lens.
+            _controls.value = _controls.value.copy(focus = focus, zoomRatio = if (lens.cameraId == caps.id) lens.zoomRatio else 1f, fps = request.fps.toInt())
             _state.value = CameraState.Opening
             if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 _state.value = CameraState.Failed("Camera permission is missing", recoverable = true)
@@ -168,7 +186,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         try {
             val c = manager.getCameraCharacteristics(caps.id)
             characteristics = c
-            applier = ControlApplier(c, caps)
+            applier = ControlApplier(c, caps, video)
             manager.openCamera(caps.id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     if (current != generation) return camera.close()
@@ -226,6 +244,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                 if (current != generation) return configured.close()
                 session = configured
                 plan = candidate
+                applier?.stream = view
                 runCatching {
                     if (input != null) reprocessWriter = ImageWriter.newInstance(configured.inputSurface!!, 2)
                     startRepeating()
@@ -289,10 +308,16 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
             val before = _controls.value
             val after = transform(before)
             _controls.value = after
+            if (after.focus != before.focus || after.followFaces != before.followFaces) {
+                applier?.pointSettled = false
+                forgetFaces()
+            }
             if (session == null) return@post
             tolerant {
-                startRepeating()
                 val point = after.focus as? FocusControl.Point
+                // A lens held at a point does not let go by itself on every phone.
+                if (point == null && before.focus is FocusControl.Point) releaseFocus()
+                startRepeating()
                 if (point != null && point != before.focus) triggerFocus()
             }
         }
@@ -314,6 +339,65 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
 
     private fun startRepeating() {
         session?.setRepeatingRequest(repeatingBuilder().build(), repeatingCallback, handler)
+    }
+
+    /** Stays with the face at this place in the upright view. False when there is none. */
+    fun follow(x: Float, y: Float): Boolean {
+        val shown = _faces.value
+        val face = shown.boxes.firstOrNull { x in it.left..it.left + it.width && y in it.top..it.top + it.height } ?: return false
+        _faces.value = shown.copy(followed = face)
+        handler.post { follower.choose(face, SystemClock.elapsedRealtime()) }
+        return true
+    }
+
+    private fun forgetFaces() {
+        follower.reset()
+        applier?.face = null
+        _faces.value = Faces()
+    }
+
+    private fun watchFaces(result: CaptureResult, nowMs: Long) {
+        val a = applier ?: return
+        if (!a.follows(_controls.value)) return
+        // Focus does not gain from more than 15 looks a second, whatever the frame rate.
+        if (nowMs - facesAtMs < 60) return
+        facesAtMs = nowMs
+        val c = caps ?: return
+        val front = c.facing == Facing.FRONT
+        val boxes = faceSource?.invoke(result)
+            ?: a.faces(result, _controls.value.zoomRatio).map { FrameGeometry.sensorToView(it, c.sensorOrientation, front) }
+        val steer = follower.update(boxes, nowMs)
+        val shown = Faces(boxes, follower.target)
+        if (shown != _faces.value) _faces.value = shown
+        if (!steer) return
+        applier?.face = follower.region?.let { r ->
+            val (x, y) = FrameGeometry.viewToSensor(r.left + r.width / 2, r.top + r.height / 2, c.sensorOrientation, front)
+            val turned = c.sensorOrientation % 180 != 0
+            val w = if (turned) r.height else r.width
+            val h = if (turned) r.width else r.height
+            FrameRect(x - w / 2, y - h / 2, w, h)
+        }
+        tolerant { startRepeating() }
+    }
+
+    /** Holds the brightness of a locked point, but only once focus and exposure are done with it. */
+    private fun settlePoint(result: CaptureResult) {
+        val a = applier ?: return
+        if (a.pointSettled || (_controls.value.focus as? FocusControl.Point)?.locked != true) return
+        val af = result.get(CaptureResult.CONTROL_AF_STATE)
+        val ae = result.get(CaptureResult.CONTROL_AE_STATE)
+        val focused = af == null || af == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED || af == CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED ||
+            caps?.minFocusDiopters == 0f
+        val lit = ae == null || ae == CameraMetadata.CONTROL_AE_STATE_CONVERGED || ae == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED
+        if (!focused || !lit) return
+        a.pointSettled = true
+        tolerant { startRepeating() }
+    }
+
+    private fun releaseFocus() {
+        val builder = repeatingBuilder()
+        builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
+        session?.capture(builder.build(), null, handler)
     }
 
     private fun triggerFocus() {
@@ -349,6 +433,8 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                 _state.value = running.copy(openToFirstFrameMs = now - openedAtMs)
             }
             learnWhiteBalance(result)
+            watchFaces(result, now)
+            settlePoint(result)
             if (now - lastTelemetryMs >= 100) {
                 lastTelemetryMs = now
                 _telemetry.value = Telemetry(
@@ -357,6 +443,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                     frameDurationNs = result.get(CaptureResult.SENSOR_FRAME_DURATION),
                     focusDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
                     focused = focused,
+                    exposureHeld = applier?.pointSettled == true,
                     aperture = result.get(CaptureResult.LENS_APERTURE),
                     manual = manualExposure,
                 )
@@ -563,7 +650,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
 
     private fun jpegRotation(deviceRotation: Int): Int {
         val lensCaps = caps ?: return 0
-        val front = lensCaps.facing == io.github.yada912.decam.core.capability.Facing.FRONT
+        val front = lensCaps.facing == Facing.FRONT
         return if (front) (lensCaps.sensorOrientation - deviceRotation + 360) % 360 else (lensCaps.sensorOrientation + deviceRotation) % 360
     }
 
@@ -593,6 +680,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         releaseStreams()
         plan = null
         _telemetry.value = null
+        forgetFaces()
     }
 
     private fun releaseStreams() {

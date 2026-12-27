@@ -53,6 +53,7 @@ import io.github.yada912.decam.engine.camera.CameraEngine
 import io.github.yada912.decam.engine.camera.CameraState
 import io.github.yada912.decam.engine.camera.ExifRotation
 import io.github.yada912.decam.engine.camera.ExposureControl
+import io.github.yada912.decam.engine.camera.Faces
 import io.github.yada912.decam.engine.camera.FocusControl
 import io.github.yada912.decam.engine.camera.PartnerCamera
 import io.github.yada912.decam.engine.capture.LongExposure
@@ -158,6 +159,7 @@ class DeCamSystem(context: Context) {
     val detections: StateFlow<List<Detection>> = vision.detections
     val audioLevels: StateFlow<List<ChannelLevel>> = audio.levels
     val cameraState: StateFlow<CameraState> = camera.state
+    val faces: StateFlow<Faces> = camera.faces
 
     private val _panorama = MutableStateFlow<PanoramaState?>(null)
     val panorama: StateFlow<PanoramaState?> = _panorama.asStateFlow()
@@ -466,10 +468,10 @@ class DeCamSystem(context: Context) {
         bitmap.recycle()
     }
 
-    /** How the frames of the open camera see the world, or null when the phone does not say. */
     /** What earlier panoramas found out about lenses that are not what the phone says, by camera. */
     private val lensScale = java.util.concurrent.ConcurrentHashMap<String, Double>()
 
+    /** How the frames of the open camera see the world, or null when the phone does not say. */
     internal fun panoramaLens(): Lens? {
         val size = (camera.state.value as? CameraState.Running)?.plan?.size(StreamRole.VIEWFINDER) ?: return null
         val c = caps ?: return null
@@ -505,11 +507,31 @@ class DeCamSystem(context: Context) {
     fun forgetPhotoSizes() = budget.reset()
 
     /** Focus and meter where the user tapped, 0..1 from the top left of the upright picture. */
-    fun focusAt(x: Float, y: Float) {
+    fun focusAt(x: Float, y: Float, lock: Boolean = false) {
         val c = caps ?: return
+        if (session != null) return // Frames that are being joined must keep their focus.
+        focusTimer?.cancel()
+        if (!lock && camera.follow(x, y)) return
         val (sx, sy) = FrameGeometry.viewToSensor(x, y, c.sensorOrientation, c.facing == Facing.FRONT)
-        camera.setControls { it.copy(focus = FocusControl.Point(sx, sy)) }
+        val point = FocusControl.Point(sx, sy, lock)
+        camera.setControls { it.copy(focus = point) }
+        val seconds = tapFocusSeconds
+        if (!lock && seconds > 0) focusTimer = scope.launch {
+            delay(seconds * 1_000L)
+            camera.setControls { if (it.focus == point && session == null) it.copy(focus = FocusControl.Continuous) else it }
+        }
     }
+
+    /** Automatic focus over the whole picture, or on faces when those are followed. */
+    fun focusAuto() {
+        focusTimer?.cancel()
+        camera.setControls { it.copy(focus = FocusControl.Continuous) }
+    }
+
+    /** How long a tapped point holds. 0 keeps it. */
+    @Volatile
+    var tapFocusSeconds = 5
+    private var focusTimer: Job? = null
 
     /**
      * [deviceRotation] is how the phone is held, as in [takePhoto]. It sets which way up the video plays.

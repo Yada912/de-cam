@@ -87,6 +87,7 @@ import io.github.yada912.decam.Tab
 import io.github.yada912.decam.core.capability.Feature
 import io.github.yada912.decam.core.config.HudConfigCodec
 import io.github.yada912.decam.core.frame.FrameGeometry
+import io.github.yada912.decam.core.frame.FrameRect
 import io.github.yada912.decam.core.pano.Orientation
 import io.github.yada912.decam.core.pano.PanoramaKind
 import io.github.yada912.decam.core.product.LookupResult
@@ -99,6 +100,7 @@ import io.github.yada912.decam.core.scan.NormRect
 import io.github.yada912.decam.engine.camera.CameraState
 import io.github.yada912.decam.engine.camera.ExposureControl
 import io.github.yada912.decam.engine.camera.FlashControl
+import io.github.yada912.decam.engine.camera.FocusControl
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -148,6 +150,9 @@ private val BiasTop = androidx.compose.ui.BiasAlignment(0f, -0.45f)
 private fun Viewfinder(model: CameraModel, modifier: Modifier) {
     val hud = LocalHud.current
     val detections by model.system.detections.collectAsStateWithLifecycle()
+    // Read only while drawing, so a moving face redraws the outlines and nothing else.
+    val faces = model.system.faces.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
     var tapped by remember { mutableStateOf<Offset?>(null) }
     LaunchedEffect(tapped) {
         delay(1_200)
@@ -172,6 +177,11 @@ private fun Viewfinder(model: CameraModel, modifier: Modifier) {
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = { model.chrome = !model.chrome },
+                    onLongPress = {
+                        tapped = it
+                        if (hud.config.behavior.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        model.lockAt(it.x / size.width, it.y / size.height)
+                    },
                     onTap = {
                         tapped = it
                         model.aimAt(it.x / size.width, it.y / size.height)
@@ -191,12 +201,39 @@ private fun Viewfinder(model: CameraModel, modifier: Modifier) {
                 drawRect(hud.accent, r.topLeft, r.size, style = Stroke(hud.line.toPx() * 1.5f))
             }
             drawCrop(model, hud)
+            if (hud.config.focus.showFaces) faces.value.let { f ->
+                f.boxes.forEach { drawFace(it, hud.text.copy(alpha = 0.5f), hud.line.toPx()) }
+                f.followed?.let { drawFace(it, hud.accent, hud.line.toPx() * 2) }
+            }
             tapped?.let { drawRect(hud.accent, it - Offset(32.dp.toPx(), 32.dp.toPx()), Extent(64.dp.toPx(), 64.dp.toPx()), style = Stroke(hud.line.toPx())) }
         }
         SmallScreens(model)
         Aids(model)
+        FocusLock(model)
         model.countdown?.let { Text("$it", Modifier.align(Alignment.Center), style = hud.title.copy(fontSize = hud.title.fontSize * 5)) }
     }
+}
+
+/** Only the corners, so that the outline does not hide the face. */
+private fun DrawScope.drawFace(b: FrameRect, color: Color, width: Float) {
+    val l = b.left * size.width
+    val t = b.top * size.height
+    val r = l + b.width * size.width
+    val d = t + b.height * size.height
+    val arm = minOf(r - l, d - t) * 0.22f
+    for ((x, dx) in listOf(l to arm, r to -arm)) for ((y, dy) in listOf(t to arm, d to -arm)) {
+        drawLine(color, Offset(x, y), Offset(x + dx, y), width)
+        drawLine(color, Offset(x, y), Offset(x, y + dy), width)
+    }
+}
+
+/** Says that a point is locked, and lets go of it when tapped. */
+@Composable
+private fun BoxScope.FocusLock(model: CameraModel) {
+    val controls by model.system.camera.controls.collectAsStateWithLifecycle()
+    if ((controls.focus as? FocusControl.Point)?.locked != true) return
+    val telemetry by model.system.camera.telemetry.collectAsStateWithLifecycle()
+    Pill(if (telemetry?.exposureHeld == true) "Focus locked" else "Focusing", model.system::focusAuto, Modifier.align(androidx.compose.ui.BiasAlignment(0f, -0.5f)), icon = "focus", active = true)
 }
 
 /** Names and outlines for the pictures that the GPU draws. A tap makes one large and back again. */

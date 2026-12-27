@@ -46,6 +46,11 @@ data class CameraCaps(
     val isoMax: Int? = null,
     val minFocusDiopters: Float = 0f,
     val focusCalibrated: Boolean = false,
+    /** The phone's image processor finds faces itself, which costs the app nothing. */
+    val findsFaces: Boolean = false,
+    /** How many places the phone can focus on and measure light at. 0 means it always uses the whole picture. */
+    val focusRegions: Int = 0,
+    val exposureRegions: Int = 0,
     val evSteps: Int = 0,
     val evStepSize: Double = 0.0,
     val zoomMin: Float = 1f,

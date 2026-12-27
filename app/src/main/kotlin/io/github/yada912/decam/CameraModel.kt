@@ -138,6 +138,8 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
             config.config.collect {
                 system.productLookup = it.behavior.productLookup
                 system.reserveBytes = it.storage.reserveMb * 1024L * 1024
+                system.tapFocusSeconds = it.focus.tapSeconds
+                if (system.camera.controls.value.followFaces != it.focus.faces) system.camera.setControls { c -> c.copy(followFaces = it.focus.faces) }
                 if (before.capture.jpegQuality != it.capture.jpegQuality || before.capture.aspect != it.capture.aspect || before.style != it.style) system.forgetPhotoSizes()
                 before = it
                 style = it.style.current
@@ -345,6 +347,13 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
     fun aimAt(x: Float, y: Float) {
         aim = x to y
         system.focusAt(x, y)
+        render()
+    }
+
+    /** Focus and brightness stay at this point until the user lets go. */
+    fun lockAt(x: Float, y: Float) {
+        aim = x to y
+        system.focusAt(x, y, lock = true)
         render()
     }
 

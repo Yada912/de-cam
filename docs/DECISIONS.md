@@ -74,3 +74,12 @@ cameras are still tried, and fall back to one with a message.
 ## D18 Time left starts from the set bitrate
 It moves to the measured rate over a minute and never assumes less than a third of the set rate. A quiet
 start used to promise a day.
+
+## D19 The phone finds the faces, the app only follows
+Camera2 reports faces from the image processor with every frame, so there is no extra picture to copy
+and no model to run. `FaceFollower` picks one, ignores trembling and speaks to the camera at most five
+times a second. ML Kit could find faces on phones without this, but it would add size, heat and delay.
+
+## D20 A focus area is taken back with a full-size one of no weight
+The emulator camera keeps the last area when none is sent, or when an empty one is sent. Without this,
+focus stayed where a face or a tap had been.

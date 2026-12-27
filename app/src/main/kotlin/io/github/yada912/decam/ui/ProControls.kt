@@ -42,7 +42,7 @@ import java.util.Locale
 
 /** Which phone feature a control needs. Controls that are not listed always work. */
 private val NEEDS = mapOf(
-    "shutter" to Feature.MANUAL_EXPOSURE, "iso" to Feature.MANUAL_EXPOSURE, "focus" to Feature.MANUAL_FOCUS,
+    "shutter" to Feature.MANUAL_EXPOSURE, "iso" to Feature.MANUAL_EXPOSURE, 
     "lut" to Feature.LUT_PREVIEW, "level" to Feature.LEVEL,
 )
 
@@ -185,7 +185,20 @@ fun ControlPanel(model: CameraModel) {
                     camera.setControls { it.copy(exposure = ExposureControl.Auto(steps[i])) }
                 }
             }
-            "focus" -> {
+            "focus" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val features by model.system.features.collectAsStateWithLifecycle()
+                val follow = features[Feature.FACE_FOCUS] ?: return@Column
+                val byHand = features[Feature.MANUAL_FOCUS] ?: return@Column
+                val auto = controls.focus == FocusControl.Continuous
+                fun choose(faces: Boolean) {
+                    model.config.update { it.copy(focus = it.focus.copy(faces = faces)) }
+                    model.system.focusAuto()
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Whole picture", { choose(false) }, active = auto && !(controls.followFaces && follow.usable))
+                    Pill("Faces", { if (follow.usable) choose(true) else model.message = follow.reason }, active = auto && controls.followFaces && follow.usable, available = follow.usable)
+                }
+                if (!byHand.usable) return@Column Text(byHand.reason.orEmpty(), Modifier.panel().padding(10.dp), style = LocalHud.current.label)
                 val stops = remember(caps) { (0..40).map { caps.minFocusDiopters * it / 40 } }
                 val now = (controls.focus as? FocusControl.Manual)?.diopters
                 Ruler(listOf("Auto") + stops.map(::distance), 1 + stops.indexOfFirst { now != null && it >= now }) { i ->

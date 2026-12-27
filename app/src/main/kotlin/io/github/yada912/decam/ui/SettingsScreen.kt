@@ -117,6 +117,13 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Text("Tools in Pro", style = hud.label, color = hud.dim)
             Many(HudConfigCodec.DECK.map { it to name(it) }, config.layout.proDeck) { v -> set { it.copy(layout = it.layout.copy(proDeck = v)) } }
         }
+        Section("Focus") {
+            val c = config.focus
+            Toggle("Follow faces", c.faces) { v -> set { it.copy(focus = it.focus.copy(faces = v)) } }
+            Toggle("Outline faces", c.showFaces) { v -> set { it.copy(focus = it.focus.copy(showFaces = v)) } }
+            Range("A tap holds for, seconds", c.tapSeconds.toFloat(), 0f..60f, whole = true) { v -> set { it.copy(focus = it.focus.copy(tapSeconds = v.toInt())) } }
+            Text("At 0 it holds until you change it. Press and hold the picture to lock focus and brightness on a point.", style = hud.label, color = hud.dim)
+        }
         Section("Photos") {
             fun capture(change: (CaptureConfig) -> CaptureConfig) = set { it.copy(capture = change(it.capture)) }
             val c = config.capture

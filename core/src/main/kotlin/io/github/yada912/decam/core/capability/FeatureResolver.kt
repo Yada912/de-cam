@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 enum class Feature {
     MANUAL_EXPOSURE, MANUAL_FOCUS, MANUAL_WHITE_BALANCE, RAW_DNG, FLAT_PROFILE, ZERO_SHUTTER_LAG,
     VIDEO_4K, VIDEO_60FPS, VIDEO_120FPS, HEVC_10BIT, LIVE_SCOPES, LUT_PREVIEW, FLASH, OEM_EXTENSIONS,
-    PANORAMA, LONG_EXPOSURE, SLOW_MOTION, LEVEL, DUAL_CAMERA,
+    PANORAMA, LONG_EXPOSURE, SLOW_MOTION, LEVEL, DUAL_CAMERA, FACE_FOCUS,
 }
 
 @Serializable
@@ -72,6 +72,7 @@ object FeatureResolver {
             if (it.usable) FeatureState.degraded("Half speed, from 60 frames a second") else it
         },
         Feature.DUAL_CAMERA to dual(report),
+        Feature.FACE_FOCUS to faces(camera),
         Feature.LEVEL to
             if (report.gyroscope) FeatureState.Available else FeatureState.unavailable("This phone has no gyroscope"),
     )
@@ -87,6 +88,13 @@ object FeatureResolver {
         !c.has("MANUAL_SENSOR") -> FeatureState.unavailable("This lens does not accept manual focus")
         !c.focusCalibrated -> FeatureState.degraded("Distances are approximate on this lens")
         else -> FeatureState.Available
+    }
+
+    private fun faces(c: CameraCaps): FeatureState = when {
+        !c.findsFaces -> FeatureState.unavailable("This lens does not find faces")
+        c.focusRegions > 0 && c.minFocusDiopters > 0f -> FeatureState.Available
+        c.exposureRegions > 0 -> FeatureState.degraded("This lens cannot focus on a face, so only the brightness follows it")
+        else -> FeatureState.unavailable("This lens focuses on the whole picture only")
     }
 
     private fun whiteBalance(c: CameraCaps): FeatureState = when {

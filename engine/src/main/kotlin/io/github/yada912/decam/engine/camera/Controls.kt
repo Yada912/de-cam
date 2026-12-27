@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.RggbChannelVector
@@ -12,6 +13,7 @@ import android.os.Build
 import android.util.Range
 import android.util.Rational
 import io.github.yada912.decam.core.capability.CameraCaps
+import io.github.yada912.decam.core.capability.Dim
 import io.github.yada912.decam.core.color.FlatCurve
 import io.github.yada912.decam.core.color.Matrix3
 import io.github.yada912.decam.core.color.SensorColorCalibration
@@ -23,6 +25,7 @@ import io.github.yada912.decam.core.exposure.LongBounds
 import io.github.yada912.decam.core.exposure.SensorExposure
 import io.github.yada912.decam.core.exposure.Shutter
 import io.github.yada912.decam.core.frame.FrameGeometry
+import io.github.yada912.decam.core.frame.FrameRect
 
 sealed interface ExposureControl {
     data class Auto(val evSteps: Int = 0, val locked: Boolean = false) : ExposureControl
@@ -35,8 +38,8 @@ sealed interface ExposureControl {
 sealed interface FocusControl {
     data object Continuous : FocusControl
 
-    /** A tap, in sensor coordinates 0..1. */
-    data class Point(val x: Float, val y: Float) : FocusControl
+    /** A tap, 0..1 on the unturned camera picture. [locked] also holds the brightness once both have settled. */
+    data class Point(val x: Float, val y: Float, val locked: Boolean = false) : FocusControl
     data class Manual(val diopters: Float) : FocusControl
 
     /** Leaves the lens where it is. */
@@ -54,6 +57,8 @@ enum class FlashControl { OFF, AUTO, ON, TORCH }
 data class CameraControls(
     val exposure: ExposureControl = ExposureControl.Auto(),
     val focus: FocusControl = FocusControl.Continuous,
+    /** While focus is [FocusControl.Continuous], stay on a face when there is one. */
+    val followFaces: Boolean = true,
     val whiteBalance: WhiteBalanceControl = WhiteBalanceControl.Auto,
     val flash: FlashControl = FlashControl.OFF,
     val zoomRatio: Float = 1f,
@@ -71,6 +76,7 @@ data class CameraControls(
 internal class ControlApplier(
     private val characteristics: CameraCharacteristics,
     private val caps: CameraCaps,
+    private val video: Boolean = false,
 ) {
     private val keys = characteristics.availableCaptureRequestKeys.toSet()
     private val activeArray: Rect? = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
@@ -80,13 +86,26 @@ internal class ControlApplier(
     @Volatile
     var anchor: WhiteBalanceAnchor? = null
 
+    /** The part of the sensor that the viewfinder shows, for a crop zoom of 1. Set once the streams are known. */
+    @Volatile
+    var stream: Dim? = null
+
+    /** The face to focus on, 0..1 on the camera picture. */
+    @Volatile
+    var face: FrameRect? = null
+
+    /** A locked point has focused and measured its light, so nothing may drift from here on. */
+    @Volatile
+    var pointSettled = false
+
     @Volatile
     var lastTransform: ColorSpaceTransform? = null
 
     fun apply(b: CaptureRequest.Builder, c: CameraControls, still: Boolean = false): SensorExposure? {
         b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
         val exposure = exposure(b, c, still)
-        focus(b, c.focus)
+        focus(b, c)
+        if (follows(c)) faceMode()?.let { b.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, it) }
         whiteBalance(b, c.whiteBalance)
         if (characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true) b.set(CaptureRequest.CONTROL_AWB_LOCK, c.whiteBalanceLocked)
         zoom(b, c.zoomRatio)
@@ -146,7 +165,7 @@ internal class ControlApplier(
             b.set(CaptureRequest.FLASH_MODE, if (c.flash == FlashControl.TORCH) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
         }
         if (caps.evSteps > 0) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, auto.evSteps.coerceIn(-caps.evSteps, caps.evSteps))
-        b.set(CaptureRequest.CONTROL_AE_LOCK, auto.locked)
+        b.set(CaptureRequest.CONTROL_AE_LOCK, auto.locked || pointSettled && (c.focus as? FocusControl.Point)?.locked == true)
         fpsRange(c.fps)?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         return null
     }
@@ -157,7 +176,58 @@ internal class ControlApplier(
         ?.let { Range(it[0], it[1]) }
         ?: caps.aeFpsRanges.maxByOrNull { it[1] }?.let { Range(it[0], it[1]) }
 
-    private fun focus(b: CaptureRequest.Builder, focus: FocusControl) {
+    /** Faces are only looked for while something uses them. */
+    fun follows(c: CameraControls) = c.followFaces && c.focus == FocusControl.Continuous && caps.findsFaces
+
+    /** SIMPLE gives a box and a score, which is all this needs. FULL adds eyes and costs more. */
+    private fun faceMode(): Int? {
+        val modes = characteristics.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES) ?: return null
+        return listOf(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_FULL).firstOrNull { it in modes }
+    }
+
+    private fun window(zoom: Float): FrameRect {
+        val array = activeArray ?: return FrameRect(0f, 0f, 1f, 1f)
+        val s = stream ?: Dim(array.width(), array.height())
+        // With a zoom ratio the phone counts coordinates in the zoomed picture. With a crop it does not.
+        val crop = if (Build.VERSION.SDK_INT >= 30 && CaptureRequest.CONTROL_ZOOM_RATIO in keys) 1f else zoom.coerceIn(1f, maxOf(1f, caps.zoomMax))
+        return FrameGeometry.streamWindow(s.width, s.height, array.width(), array.height(), crop)
+    }
+
+    /** The boxes of the faces in [result], 0..1 on the camera picture. */
+    fun faces(result: CaptureResult, zoom: Float): List<FrameRect> {
+        val array = activeArray ?: return emptyList()
+        val found = result.get(CaptureResult.STATISTICS_FACES)
+        if (found.isNullOrEmpty()) return emptyList()
+        val w = window(zoom)
+        return found.mapNotNull {
+            val b = it.bounds
+            if (b.isEmpty || it.score < MIN_FACE_SCORE) return@mapNotNull null
+            FrameRect(
+                (b.left.toFloat() / array.width() - w.left) / w.width, (b.top.toFloat() / array.height() - w.top) / w.height,
+                b.width().toFloat() / array.width() / w.width, b.height().toFloat() / array.height() / w.height,
+            )
+        }
+    }
+
+    private fun meter(b: CaptureRequest.Builder, region: MeteringRectangle) {
+        if (caps.focusRegions > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
+        if (caps.exposureRegions > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+    }
+
+    private fun faceRegion(f: FrameRect, zoom: Float): MeteringRectangle? {
+        val array = activeArray ?: return null
+        val w = window(zoom)
+        fun x(v: Float) = ((w.left + v.coerceIn(0f, 1f) * w.width) * array.width()).toInt()
+        fun y(v: Float) = ((w.top + v.coerceIn(0f, 1f) * w.height) * array.height()).toInt()
+        val left = x(f.left)
+        val top = y(f.top)
+        val width = x(f.left + f.width) - left
+        val height = y(f.top + f.height) - top
+        return if (width < 1 || height < 1) null else MeteringRectangle(left, top, width, height, MeteringRectangle.METERING_WEIGHT_MAX - 1)
+    }
+
+    private fun focus(b: CaptureRequest.Builder, c: CameraControls) {
+        val focus = c.focus
         val modes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.toSet().orEmpty()
         fun mode(vararg wanted: Int) = wanted.firstOrNull { it in modes }
         when (focus) {
@@ -170,10 +240,9 @@ internal class ControlApplier(
                 mode(CameraMetadata.CONTROL_AF_MODE_AUTO, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                     ?.let { b.set(CaptureRequest.CONTROL_AF_MODE, it) }
                 val array = activeArray ?: return
-                val box = FrameGeometry.meteringBox(focus.x, focus.y, array.width(), array.height())
-                val region = arrayOf(MeteringRectangle(box[0], box[1], box[2] - box[0], box[3] - box[1], MeteringRectangle.METERING_WEIGHT_MAX - 1))
-                if ((characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, region)
-                if ((characteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, region)
+                val w = window(c.zoomRatio)
+                val box = FrameGeometry.meteringBox(w.left + focus.x * w.width, w.top + focus.y * w.height, array.width(), array.height())
+                meter(b, MeteringRectangle(box[0], box[1], box[2] - box[0], box[3] - box[1], MeteringRectangle.METERING_WEIGHT_MAX - 1))
                 return
             }
             FocusControl.Held -> mode(CameraMetadata.CONTROL_AF_MODE_AUTO)?.let {
@@ -181,9 +250,17 @@ internal class ControlApplier(
                 b.set(CaptureRequest.CONTROL_AF_MODE, it)
                 return
             }
-            FocusControl.Continuous -> Unit
+            FocusControl.Continuous -> {
+                // A region without weight is ignored, which gives the choice back to the phone. Some cameras keep
+                // the last region when none is sent, or when the one that is sent has no size.
+                val whole = MeteringRectangle(0, 0, activeArray?.width() ?: 0, activeArray?.height() ?: 0, 0)
+                meter(b, face?.takeIf { c.followFaces }?.let { faceRegion(it, c.zoomRatio) } ?: whole)
+            }
         }
-        mode(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO, CameraMetadata.CONTROL_AF_MODE_OFF)
+        // The video mode moves the lens gently, because every correction shows in the recording.
+        val picture = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+        val smooth = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+        mode(if (video) smooth else picture, if (video) picture else smooth, CameraMetadata.CONTROL_AF_MODE_OFF)
             ?.let { b.set(CaptureRequest.CONTROL_AF_MODE, it) }
     }
 
@@ -261,5 +338,10 @@ internal class ControlApplier(
         2, 14 -> 4200.0
         24 -> 3200.0
         else -> null
+    }
+
+    private companion object {
+        /** Out of 100. Android calls 50 a sure face, and some phones stay well below it for a turned head. */
+        const val MIN_FACE_SCORE = 20
     }
 }

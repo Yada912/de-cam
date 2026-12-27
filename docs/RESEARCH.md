@@ -56,3 +56,7 @@ phone can list pairs that work. All cameras must be open before any is configure
 [AudioManager](https://developer.android.com/reference/android/media/AudioManager): a Bluetooth microphone
 needs the headset's call connection, with call quality. [Raw source](https://developer.android.com/reference/android/media/MediaRecorder.AudioSource)
 is only promised by some phones. Affects D16.
+
+## R12 Faces from the camera
+[CaptureResult.STATISTICS_FACES](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#STATISTICS_FACES)
+gives boxes and scores when the lens lists a face detection mode. Not every lens does. Affects D19.

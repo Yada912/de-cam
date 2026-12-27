@@ -29,6 +29,33 @@ object FrameGeometry {
         }
     }
 
+    /** The way back from [viewToSensor], for a whole box. */
+    fun sensorToView(r: FrameRect, rotation: Int, mirrored: Boolean): FrameRect {
+        val turned = ((rotation % 360) + 360) % 360
+        val x = r.left + r.width / 2
+        val y = r.top + r.height / 2
+        val (vx, vy) = when (turned) {
+            90 -> (1 - y) to x
+            180 -> (1 - x) to (1 - y)
+            270 -> y to (1 - x)
+            else -> x to y
+        }
+        val w = if (turned % 180 == 0) r.width else r.height
+        val h = if (turned % 180 == 0) r.height else r.width
+        return FrameRect((if (mirrored) 1 - vx else vx) - w / 2, vy - h / 2, w, h)
+    }
+
+    /**
+     * The part of the sensor that a stream shows, 0..1. A stream of another shape loses its edges,
+     * and so does [cropZoom], which is digital zoom on phones that zoom by cropping.
+     */
+    fun streamWindow(width: Int, height: Int, arrayWidth: Int, arrayHeight: Int, cropZoom: Float): FrameRect {
+        val wider = width.toFloat() / height / (arrayWidth.toFloat() / arrayHeight)
+        val w = minOf(1f, wider) / cropZoom
+        val h = minOf(1f, 1 / wider) / cropZoom
+        return FrameRect((1 - w) / 2, (1 - h) / 2, w, h)
+    }
+
     /** Square metering box around a sensor point, clamped to the active array. [left, top, right, bottom] */
     fun meteringBox(x: Float, y: Float, arrayWidth: Int, arrayHeight: Int, fraction: Float = 0.1f): IntArray {
         val side = (minOf(arrayWidth, arrayHeight) * fraction).roundToInt().coerceAtLeast(1)

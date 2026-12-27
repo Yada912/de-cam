@@ -40,6 +40,7 @@ class CapabilityTest {
             "BACKWARD_COMPATIBLE", "MANUAL_SENSOR", "MANUAL_POST_PROCESSING", "RAW", "PRIVATE_REPROCESSING", "DYNAMIC_RANGE_TEN_BIT",
         ),
         exposureNsMin = 1000, exposureNsMax = 1_000_000_000, isoMin = 50, isoMax = 6400, minFocusDiopters = 10f,
+        findsFaces = true, focusRegions = 1, exposureRegions = 1,
         focusCalibrated = true, tonemapPoints = 64, rawSizes = listOf(s(4080, 3072)), dynamicRangeProfiles = setOf("STANDARD", "HLG10"),
         hasColorCalibration = true, zoomMin = 0.5f,
         privateSizes = budget.privateSizes + s(3840, 2160, 16_666_666), hasFlash = true, extensions = setOf("NIGHT"),
