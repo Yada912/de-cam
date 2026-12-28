@@ -400,9 +400,12 @@ class DeCamSystem(context: Context) {
 
     /** A shorter exposure for something that moves, when the phone lets the app choose one. */
     private fun freeze(): ExposureControl? {
-        val c = caps ?: return null
         val now = camera.controls.value
-        if (_auto.value?.moving != true || now.exposure !is ExposureControl.Auto || now.flash != FlashControl.OFF) return null
+        return if (_auto.value?.moving != true || now.exposure !is ExposureControl.Auto || now.flash != FlashControl.OFF) null else shorter()
+    }
+
+    private fun shorter(): ExposureControl? {
+        val c = caps ?: return null
         if (_features.value[Feature.MANUAL_EXPOSURE]?.usable != true) return null
         val t = camera.telemetry.value ?: return null
         val (time, iso) = AutoPilot.freeze(
@@ -443,7 +446,7 @@ class DeCamSystem(context: Context) {
         }
     }
 
-    /** Sweeps stop by themselves after [sweepDegrees], spheres after their last dot. */
+    /** Sweeps stop by themselves after [sweepDegrees], spheres once every direction is in the picture. */
     suspend fun startPanorama(kind: PanoramaKind, sweepDegrees: Int = 360, size: String = "auto", edit: PhotoEdit = PhotoEdit()): String? = sessionLock.withLock {
         val problem = _features.value[Feature.PANORAMA]?.takeIf { !it.usable }?.reason
         val lens = panoramaLens()
@@ -452,13 +455,15 @@ class DeCamSystem(context: Context) {
         @Suppress("NAME_SHADOWING")
         val edit = edit.now()
         val before = camera.controls.value
-        // Frames that will be joined must agree on brightness, colour and focus.
-        camera.setControls { it.copy(exposure = hold(it.exposure), focus = held(it.focus), whiteBalanceLocked = true) }
+        // Frames that will be joined must agree on brightness, colour and focus. A short exposure keeps them sharp while turning.
+        val exposure = (if (before.exposure is ExposureControl.Auto) shorter() else null) ?: hold(before.exposure)
+        camera.setControls { it.copy(exposure = exposure, focus = held(it.focus), whiteBalanceLocked = true) }
         delay(LOCK_SETTLE_MS)
         val capture = try {
             PanoramaCapture(
                 render, kind, lens, panoramaPixels(size), sweepDegrees.toDouble(),
                 orientationAt = { ns -> motion.at(ns + (camera.telemetry.value?.exposureNs ?: 0) / 2) },
+                exposureNs = { camera.telemetry.value?.exposureNs ?: 0 },
                 onProgress = { _panorama.value = it },
                 onMeasured = { scale ->
                     Log.i(TAG, "the lens is ${"%.2f".format(java.util.Locale.US, scale)} times as long as the phone says, ${"%.3f".format(java.util.Locale.US, lens.focalPx * scale / lens.width)} of the width")

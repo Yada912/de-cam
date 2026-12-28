@@ -23,6 +23,7 @@ import io.github.yada912.decam.core.pano.PanoramaCanvas
 import io.github.yada912.decam.core.pano.PanoramaGuide
 import io.github.yada912.decam.core.pano.PanoramaHint
 import io.github.yada912.decam.core.pano.PanoramaKind
+import io.github.yada912.decam.core.pano.Projection
 import io.github.yada912.decam.core.pano.Quat
 import io.github.yada912.decam.core.pano.SphereCrop
 import io.github.yada912.decam.core.style.PhotoStyle
@@ -32,6 +33,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
+import kotlin.math.cos
 import kotlin.math.abs
 
 class CaptureTest {
@@ -119,37 +122,77 @@ class CaptureTest {
     }
 
     @Test
-    fun `a sweep is captured evenly and a fast turn is held back`() {
+    fun `a sweep takes more frames the slower it is, and a fast turn is held back`() {
         val lens = Lens(1000.0, 1080, 1440)
-        val guide = PanoramaGuide(PanoramaKind.SWEEP, lens, 180.0)
-        var shots = 0
-        var step = guide.step(looking(170.0, 0.0), 0)
-        for (i in 1..200) {
-            if (step.capture) shots++
-            step = guide.step(looking(170.0 + i, 0.0), i * s / 30) // 30 degrees a second, across the 180 degree seam
+        fun shots(speed: Double): Int {
+            val guide = PanoramaGuide(PanoramaKind.SWEEP, lens, 180.0)
+            var shots = 0
+            var i = 0
+            // Across the 180 degree seam.
+            while (true) {
+                val step = guide.step(looking(170 + i * speed / 30, 0.0), i * s / 30, 5_000_000)
+                if (step.capture) shots++
+                if (step.hint == PanoramaHint.DONE) return shots
+                assertTrue(i++ < 3_000)
+            }
         }
-        assertEquals(PanoramaHint.DONE, step.hint)
-        assertTrue("$shots", shots in 25..45)
-        val fast = PanoramaGuide(PanoramaKind.SWEEP, lens)
-        fast.step(looking(0.0, 0.0), 0)
-        assertEquals(PanoramaHint.SLOWER, fast.step(looking(10.0, 0.0), s / 30).hint)
+        val slow = shots(8.0)
+        val quick = shots(40.0)
+        assertTrue("$slow slow, $quick quick", slow in 35..60 && quick in 20..30)
+        val guide = PanoramaGuide(PanoramaKind.SWEEP, lens)
+        guide.step(looking(0.0, 0.0), 0)
+        assertNull("either side is fine", guide.next)
+        assertEquals(PanoramaHint.SLOWER, guide.step(looking(10.0, 0.0), s / 30).hint)
+        assertTrue("arrow goes on to the right", guide.next!!.yaw > 20)
+        assertTrue("a long exposure asks for a slower turn", PanoramaGuide.speedLimit(33_000_000) < PanoramaGuide.speedLimit(5_000_000) / 2)
+    }
+
+    /** Somebody who knows nothing and turns to wherever the arrow points, with an unsteady hand. */
+    private fun follow(lens: Lens, speed: Double, seed: Int): Triple<Int, Double, List<Quat>> {
+        val random = kotlin.random.Random(seed)
+        val guide = PanoramaGuide(PanoramaKind.SPHERE, lens)
+        var yaw = 77.0
+        var pitch = 4.0
+        val shots = mutableListOf<Quat>()
+        var i = 0
+        while (true) {
+            val q = looking(yaw, pitch, 4 * kotlin.math.sin(i / 40.0))
+            val step = guide.step(q, i * s / 30, 10_000_000)
+            if (step.capture) shots += q
+            if (step.hint == PanoramaHint.DONE) return Triple(shots.size, i / 30.0, shots)
+            assertTrue("never ends, ${guide.open.size / 3} missing, next ${guide.next}", i++ < 30 * 600)
+            val (degrees, right, up) = Projection(looking(yaw, pitch), lens).way(
+                Orientation.direction(guide.next!!.yaw + guide.heading!!, guide.next!!.pitch).map { it.toFloat() }.toFloatArray(),
+            )
+            val go = minOf(degrees.toDouble(), speed / 30)
+            pitch = (pitch + up * go + random.nextDouble(-0.1, 0.1)).coerceIn(-89.9, 89.9)
+            yaw += right * go / cos(Math.toRadians(pitch)).coerceAtLeast(0.1) + random.nextDouble(-0.1, 0.1)
+        }
     }
 
     @Test
-    fun `sphere dots cover everything with overlap`() {
-        val lens = Lens(1000.0, 1080, 1440)
-        val targets = PanoramaGuide.sphereTargets(lens)
-        assertTrue("${targets.size} shots", targets.size in 15..40)
-        for (yaw in -180..175 step 5) for (pitch in -90..90 step 5) {
-            val seen = targets.any { t ->
-                Orientation.project(looking(t.yaw, t.pitch), lens, yaw.toDouble(), pitch.toDouble())?.let { (x, y) -> x in 0.02f..0.98f && y in 0.02f..0.98f } == true
+    fun `following the arrow covers the whole sphere with many photos`() {
+        for (lens in listOf(Lens(1000.0, 1080, 1440), Lens(1450.0, 1080, 1440), Lens(700.0, 1080, 1440))) for (speed in listOf(12.0, 30.0)) {
+            val (count, seconds, shots) = follow(lens, speed, 5)
+            println("sphere, ${lens.horizontalFov.roundToInt()} degree lens at $speed a second: $count photos in $seconds s")
+            // Round at each height plus the way between, with some slack for the hand.
+            val least = PanoramaGuide.rings(lens).sumOf { 360 * cos(Math.toRadians(it)) } / speed
+            assertTrue("$seconds s, at best $least", seconds < least * 1.5 + 20)
+            assertTrue("$count photos", count > 50)
+            for (yaw in -180..175 step 5) for (pitch in -90..90 step 5) {
+                assertTrue("hole at $yaw, $pitch", shots.any { q -> Orientation.project(q, lens, yaw.toDouble(), pitch.toDouble())?.let { (x, y) -> x in 0.02f..0.98f && y in 0.02f..0.98f } == true })
             }
-            assertTrue("hole at $yaw, $pitch", seen)
         }
-        val guide = PanoramaGuide(PanoramaKind.SPHERE, lens)
-        var time = 0L
-        targets.forEach { t -> repeat(3) { guide.step(looking(t.yaw + 40, t.pitch), time.also { time += s / 10 }) } }
-        assertTrue(guide.targets.count { it.done } >= targets.size - 1)
+    }
+
+    @Test
+    fun `the arrow points the right way even behind the camera`() {
+        val lens = Lens(1000.0, 1080, 1440)
+        val p = Projection(looking(20.0, 0.0), lens)
+        fun way(yaw: Double, pitch: Double) = p.way(Orientation.direction(yaw, pitch).map { it.toFloat() }.toFloatArray())
+        way(60.0, 0.0).let { (d, r, _) -> assertEquals(40f, d, 0.1f); assertTrue(r > 0.99) }
+        way(-130.0, 0.0).let { (d, r, _) -> assertEquals(150f, d, 0.1f); assertTrue(r < -0.99) }
+        way(20.0, 30.0).let { (d, _, u) -> assertEquals(30f, d, 0.1f); assertTrue(u > 0.99) }
     }
 
     @Test

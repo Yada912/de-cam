@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <new>
 
 #include "locked_bitmap.h"
@@ -68,14 +69,16 @@ Grey halved(const Grey& g) {
 
 struct Pano {
     int fullWidth, top, height;
-    std::vector<uint8_t> canvas;  // RGB plus how far inside its frame each pixel was, 0 meaning empty.
+    uint8_t* canvas;  // The pixels of a bitmap that stays locked, so the finished picture needs no copy. RGB plus how far inside its frame each pixel was, 0 meaning empty.
+    jobject bitmap;
+    std::vector<float> sines, cosines;  // By column.
     Mat drift{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
     float focalScale = 1;
     int frames = 0;
     Mat lastSensor{}, lastAligned{};
     double felt[3] = {}, shown[3] = {};  // Total turn in degrees, by the gyroscope and by the picture.
 
-    uint8_t* px(int x, int y) { return canvas.data() + (static_cast<size_t>(y) * fullWidth + x) * 4; }
+    uint8_t* px(int x, int y) { return canvas + (static_cast<size_t>(y) * fullWidth + x) * 4; }
 
     bool toCanvas(const float* d, float& x, float& y) const {
         x = (std::atan2(d[0], d[1]) / (2 * kPi) + 0.5f) * static_cast<float>(fullWidth) - 0.5f;
@@ -177,7 +180,12 @@ void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fi
         double a[kUnknowns][kUnknowns + 1] = {};
         double error = 0;
         int used = 0;
-        for (int y = 1; y < seen.h - 1; ++y)
+        std::mutex lock;
+        inBands(seen.h - 2, [&](int from, int to) {
+        double a_[kUnknowns][kUnknowns + 1] = {};
+        double error_ = 0;
+        int used_ = 0;
+        for (int y = from + 1; y < to + 1; ++y)
             for (int x = 1; x < seen.w - 1; ++x) {
                 const float want = expected.at(x, y);
                 if (want < 0) continue;
@@ -204,12 +212,18 @@ void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fi
                     value, 1,
                 };
                 for (int i = 0; i < kUnknowns; ++i) {
-                    for (int k = i; k < kUnknowns; ++k) a[i][k] += weight * j[i] * j[k];
-                    a[i][kUnknowns] -= weight * j[i] * r;
+                    for (int k = i; k < kUnknowns; ++k) a_[i][k] += weight * j[i] * j[k];
+                    a_[i][kUnknowns] -= weight * j[i] * r;
                 }
-                error += std::min(std::fabs(r), 40.0f);
-                ++used;
+                error_ += std::min(std::fabs(r), 40.0f);
+                ++used_;
             }
+        const std::lock_guard<std::mutex> hold(lock);
+        for (int i = 0; i < kUnknowns; ++i)
+            for (int k = i; k <= kUnknowns; ++k) a[i][k] += a_[i][k];
+        error += error_;
+        used += used_;
+        });
         fit.used = used;
         fit.error = used > 0 ? static_cast<float>(error / used) : 1e9f;
         if (used < 60 || round == rounds - 1) return;
@@ -227,38 +241,47 @@ void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fi
         turnVector(rotation(step) * turn, fit.w);
         fit.gain += step[3];
         fit.bias += step[4];
+        // Less than a fiftieth of a pixel changes nothing that can be seen.
+        if (std::sqrt(step[0] * step[0] + step[1] * step[1] + step[2] * step[2]) * f < 0.02f) return;
     }
 }
 
-void blend(Pano& p, const Frame& f, const Mat& r, float gain) {
+// [quality] is 1 for a sharp frame. A smeared one gives way to its neighbours sooner.
+void blend(Pano& p, const Frame& f, const Mat& r, float gain, float quality) {
     const Mat inverse = r.transposed();
     const float hw = static_cast<float>(f.w) / 2, hh = static_cast<float>(f.h) / 2;
     const float reach = f.f / std::sqrt(hw * hw + hh * hh + f.f * f.f);  // Cosine of the frame's corner angle.
     const float forward[3] = {-r.m[2], -r.m[5], -r.m[8]};
-    std::vector<float> sines(p.fullWidth), cosines(p.fullWidth);
-    for (int x = 0; x < p.fullWidth; ++x) {
-        const float yaw = ((static_cast<float>(x) + 0.5f) / static_cast<float>(p.fullWidth) - 0.5f) * 2 * kPi;
-        sines[x] = std::sin(yaw);
-        cosines[x] = std::cos(yaw);
-    }
+    const float level = std::sqrt(forward[0] * forward[0] + forward[1] * forward[1]);
+    const float perRadian = static_cast<float>(p.fullWidth) / (2 * kPi);
+    const float middle = (std::atan2(forward[0], forward[1]) / (2 * kPi) + 0.5f) * static_cast<float>(p.fullWidth);
+    const float scale = 253 * quality;
     inBands(p.height, [&](int from, int to) {
         for (int y = from; y < to; ++y) {
             const float pitch = (0.5f - (static_cast<float>(y + p.top) + 0.5f) / static_cast<float>(p.fullWidth / 2)) * kPi;
             const float cp = std::cos(pitch), sp = std::sin(pitch);
-            const float along = forward[2] * sp, across = cp * std::sqrt(forward[0] * forward[0] + forward[1] * forward[1]);
+            const float along = forward[2] * sp, across = cp * level;
             if (along + across < reach) continue;  // This whole row is outside the frame.
-            uint8_t* out = p.px(0, y);
-            for (int x = 0; x < p.fullWidth; ++x, out += 4) {
-                const float d[3] = {sines[x] * cp, cosines[x] * cp, sp};
-                if (d[0] * forward[0] + d[1] * forward[1] + along < reach) continue;
+            // Only the columns the frame can reach. In a sphere that is a small part of most rows.
+            const float edge = across < 1e-6f ? -1.0f : (reach - along) / across;
+            const int half = edge <= -1 ? p.fullWidth / 2 : static_cast<int>(std::acos(std::min(edge, 1.0f)) * perRadian) + 2;
+            const int first = static_cast<int>(middle) - half, count = std::min(2 * half + 1, p.fullWidth);
+            uint8_t* const row = p.px(0, y);
+            for (int i = 0; i < count; ++i) {
+                int x = first + i;
+                if (x < 0) x += p.fullWidth;
+                else if (x >= p.fullWidth) x -= p.fullWidth;
+                uint8_t* out = row + x * 4;
+                const float d[3] = {p.sines[x] * cp, p.cosines[x] * cp, sp};
                 float c[3];
                 inverse.apply(d, c);
+                if (-c[2] < reach) continue;
                 const float k = f.f / -c[2];
                 const float u = hw + k * c[0] - 0.5f, v = hh - k * c[1] - 0.5f;
                 if (u < 0 || v < 0 || u >= static_cast<float>(f.w - 1) || v >= static_cast<float>(f.h - 1)) continue;
                 // 1 in the middle of the frame and 0 at its nearest edge.
                 const float inside = std::min(1 - std::fabs(u + 0.5f - hw) / hw, 1 - std::fabs(v + 0.5f - hh) / hh);
-                const int mine = 1 + static_cast<int>(inside * 253);
+                const int mine = 1 + static_cast<int>(inside * scale);
                 const int theirs = out[3];
                 // The frame that sees a point more centrally wins, with a short soft seam. Plain averaging
                 // would show everything that moved between two frames twice.
@@ -307,17 +330,33 @@ float likeness(const Grey& a, const Grey& b, const Mat& turn, float f) {
 
 #define FN(name) Java_io_github_yada912_decam_engine_capture_NativePano_##name
 
-extern "C" JNIEXPORT jlong JNICALL FN(create)(JNIEnv*, jobject, jint fullWidth, jint top, jint height) {
+extern "C" JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jobject, jobject bitmap, jint top) {
+    AndroidBitmapInfo info{};
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return 0;
+    const int fullWidth = static_cast<int>(info.width), height = static_cast<int>(info.height);
     if (fullWidth < 256 || fullWidth > 16'000 || top < 0 || height < 16 || top + height > fullWidth / 2) return 0;
-    auto* p = new (std::nothrow) Pano{fullWidth, top, height, {}};
-    if (p) p->canvas.assign(static_cast<size_t>(fullWidth) * height * 4, 0);
+    void* pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != 0) return 0;
+    auto* p = new (std::nothrow) Pano{fullWidth, top, height, static_cast<uint8_t*>(pixels), env->NewGlobalRef(bitmap)};
+    if (!p) {
+        AndroidBitmap_unlockPixels(env, bitmap);
+        return 0;
+    }
+    std::fill_n(p->canvas, static_cast<size_t>(fullWidth) * height * 4, uint8_t{0});
+    p->sines.resize(fullWidth);
+    p->cosines.resize(fullWidth);
+    for (int x = 0; x < fullWidth; ++x) {
+        const float yaw = ((static_cast<float>(x) + 0.5f) / static_cast<float>(fullWidth) - 0.5f) * 2 * kPi;
+        p->sines[x] = std::sin(yaw);
+        p->cosines[x] = std::cos(yaw);
+    }
     return reinterpret_cast<jlong>(p);
 }
 
 // Adds one upright RGBA frame. [matrix] is phone-to-canvas, row by row.
 // [out] receives: correction in degrees, brightness gain, error before, error after, focal scale.
 extern "C" JNIEXPORT jboolean JNICALL FN(add)(
-    JNIEnv* env, jobject, jlong handle, jobject buffer, jint width, jint height, jint stride, jfloat focal, jfloatArray matrix, jfloatArray out) {
+    JNIEnv* env, jobject, jlong handle, jobject buffer, jint width, jint height, jint stride, jfloat focal, jfloatArray matrix, jfloat quality, jfloatArray out) {
     auto* p = reinterpret_cast<Pano*>(handle);
     const auto* data = static_cast<const uint8_t*>(env->GetDirectBufferAddress(buffer));
     if (!p || !data || width < 64 || height < 64 || stride < width * 4 || focal < 10) return JNI_FALSE;
@@ -372,7 +411,7 @@ extern "C" JNIEXPORT jboolean JNICALL FN(add)(
         report[3] = fit.error;
         report[4] = p->focalScale;
     }
-    blend(*p, f, r, report[1]);
+    blend(*p, f, r, report[1], std::clamp(quality, 0.1f, 1.0f));
     p->lastSensor = sensor;
     p->lastAligned = r;
     ++p->frames;
@@ -475,4 +514,34 @@ extern "C" JNIEXPORT jfloat JNICALL FN(measure)(
     return score > 0.6f && score > claimed + 0.02f ? best : 1.0f;
 }
 
-extern "C" JNIEXPORT void JNICALL FN(destroy)(JNIEnv*, jobject, jlong handle) { delete reinterpret_cast<Pano*>(handle); }
+// How alike two frames look for each of several turns between them, nine numbers a turn. The caller picks the best.
+extern "C" JNIEXPORT jboolean JNICALL FN(compare)(
+    JNIEnv* env, jobject, jobject first, jobject second, jint width, jint height, jint stride, jfloat focal, jfloatArray turns, jfloatArray scores) {
+    const auto* a = static_cast<const uint8_t*>(env->GetDirectBufferAddress(first));
+    const auto* b = static_cast<const uint8_t*>(env->GetDirectBufferAddress(second));
+    const jlong size = static_cast<jlong>(stride) * (height - 1) + width * 4;
+    const int count = env->GetArrayLength(scores);
+    if (!a || !b || width < 64 || height < 64 || stride < width * 4 || focal < 10 || env->GetArrayLength(turns) != count * 9) return JNI_FALSE;
+    if (env->GetDirectBufferCapacity(first) < size || env->GetDirectBufferCapacity(second) < size) return JNI_FALSE;
+    const int step = std::max(1, std::max(width, height) / 180);
+    const Grey ga = shrink({a, width, height, stride, focal}, step), gb = shrink({b, width, height, stride, focal}, step);
+    for (int i = 0; i < count; ++i) {
+        Mat r{};
+        env->GetFloatArrayRegion(turns, i * 9, 9, r.m);
+        const float s = likeness(ga, gb, r, focal / static_cast<float>(step));
+        env->SetFloatArrayRegion(scores, i, 1, &s);
+    }
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL FN(destroy)(JNIEnv* env, jobject, jlong handle) {
+    auto* p = reinterpret_cast<Pano*>(handle);
+    if (!p) return;
+    // The fourth byte was the stitcher's own. From here on it is an ordinary, solid picture.
+    inBands(p->height, [&](int from, int to) {
+        for (size_t i = static_cast<size_t>(from) * p->fullWidth; i < static_cast<size_t>(to) * p->fullWidth; ++i) p->canvas[i * 4 + 3] = 255;
+    });
+    AndroidBitmap_unlockPixels(env, p->bitmap);
+    env->DeleteGlobalRef(p->bitmap);
+    delete p;
+}

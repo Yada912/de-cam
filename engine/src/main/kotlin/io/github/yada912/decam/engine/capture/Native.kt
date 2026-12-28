@@ -36,9 +36,11 @@ internal object NativePano {
         System.loadLibrary("decam_native")
     }
 
-    external fun create(fullWidth: Int, top: Int, height: Int): Long
-    external fun add(handle: Long, rgba: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, matrix: FloatArray, report: FloatArray): Boolean
+    /** Draws straight into [canvas], which is as wide as the full circle and must not be used until [destroy]. */
+    external fun create(canvas: Bitmap, top: Int): Long
+    external fun add(handle: Long, rgba: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, matrix: FloatArray, quality: Float, report: FloatArray): Boolean
     external fun measure(first: ByteBuffer, second: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, turn: FloatArray): Float
+    external fun compare(first: ByteBuffer, second: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, turns: FloatArray, scores: FloatArray): Boolean
     external fun bounds(handle: Long, out: IntArray): Boolean
     external fun read(handle: Long, bitmap: Bitmap, left: Int, top: Int, spanX: Int, spanY: Int): Boolean
     external fun destroy(handle: Long)

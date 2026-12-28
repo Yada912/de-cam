@@ -1,6 +1,5 @@
 package io.github.yada912.decam.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,11 +38,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yada912.decam.CameraModel
@@ -50,11 +50,16 @@ import io.github.yada912.decam.Tab
 import io.github.yada912.decam.core.capture.LongExposureLook
 import io.github.yada912.decam.core.capture.LongExposures
 import io.github.yada912.decam.core.frame.DualConfig
+import io.github.yada912.decam.core.pano.Orientation
 import io.github.yada912.decam.core.pano.PanoramaHint
 import io.github.yada912.decam.core.pano.PanoramaKind
+import io.github.yada912.decam.core.pano.Projection
 import io.github.yada912.decam.core.record.StorageEstimator
 import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.capture.PanoramaState
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 
 /** The one setting that matters most in each mode, kept next to the shutter. */
 @Composable
@@ -73,8 +78,8 @@ fun ModePanel(model: CameraModel) {
                 Pill(corner.replace('-', ' ').replaceFirstChar(Char::uppercase), { set { it.copy(layout = "corner", corner = corner) } }, active = d.layout == "corner" && d.corner == corner)
             }
         }
-        Tab.PANO -> panorama?.let { PanoramaProgress(it) } ?: Options(listOf(120, 180, 270, 360).map { "$it°" to { model.capture { c -> c.copy(sweepDegrees = it) } } }, "${c.sweepDegrees}°")
-        Tab.SPHERE -> panorama?.let { PanoramaProgress(it) } ?: Note("Stand still and turn on the spot. Press the shutter, then aim at each dot.")
+        Tab.PANO -> panorama?.let { PanoramaProgress(model, it) } ?: Options(listOf(120, 180, 270, 360).map { "$it°" to { model.capture { c -> c.copy(sweepDegrees = it) } } }, "${c.sweepDegrees}°")
+        Tab.SPHERE -> panorama?.let { PanoramaProgress(model, it) } ?: Note("Press the shutter, then turn on the spot and follow the arrow. Photos are taken by themselves, and more of them the slower you turn.")
         Tab.LONG -> exposure?.let {
             Note(
                 if (it.finishing) "Developing" else "${StorageEstimator.label(it.elapsedSeconds.toLong())} of ${LongExposures.label(it.totalSeconds)}, " +
@@ -135,21 +140,43 @@ private fun LongPanel(model: CameraModel) {
 }
 
 @Composable
-private fun PanoramaProgress(state: PanoramaState) {
+private fun PanoramaProgress(model: CameraModel, state: PanoramaState) {
     val hud = LocalHud.current
+    val motion by model.system.motion.view.collectAsStateWithLifecycle()
+    val sphere = state.kind == PanoramaKind.SPHERE
+    val way = state.next?.let { next -> state.lens?.let { lens -> motion?.let { Projection(it.first, lens).way(next) } } }
+    val slow = state.hint == PanoramaHint.SLOWER || state.hint == PanoramaHint.HOLD_LEVEL
     Column(Modifier.fillMaxWidth().panel().padding(10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Text(
-            if (state.finishing) "Finishing" else when (state.hint) {
-                PanoramaHint.READY -> "Getting ready"
-                PanoramaHint.TURN -> if (state.kind == PanoramaKind.SWEEP) "Turn slowly to one side" else "Aim at the next dot"
-                PanoramaHint.SLOWER -> "Turn slower"
-                PanoramaHint.HOLD_LEVEL -> "Keep the phone level"
-                PanoramaHint.HOLD_STILL -> "Hold still"
-                PanoramaHint.DONE -> "Done"
-            },
-            style = hud.label, color = if (state.hint == PanoramaHint.SLOWER || state.hint == PanoramaHint.HOLD_LEVEL) hud.warning else hud.text,
-        )
-        state.preview?.let { Image(it.asImageBitmap(), "The panorama so far", Modifier.fillMaxWidth().height(if (state.kind == PanoramaKind.SWEEP) 64.dp else 110.dp), contentScale = ContentScale.Fit) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(
+                if (state.finishing) "Finishing" else when (state.hint) {
+                    PanoramaHint.READY -> "Getting ready"
+                    PanoramaHint.SLOWER -> "Turn slower"
+                    PanoramaHint.HOLD_LEVEL -> "Keep the phone level"
+                    PanoramaHint.DONE -> "Done"
+                    PanoramaHint.TURN -> way?.let { (_, right, up) -> if (abs(right) >= abs(up)) (if (right > 0) "Turn right" else "Turn left") else if (up > 0) "Tilt up" else "Tilt down" } ?: "Turn to either side"
+                },
+                Modifier.weight(1f), style = hud.label, color = if (slow) hud.warning else hud.text,
+            )
+            Text("${state.shots} photos  ${(state.progress * 100).toInt()}%", style = hud.number, color = hud.dim)
+        }
+        val preview = state.preview
+        val crop = state.crop
+        if (preview != null && crop != null) Canvas(
+            Modifier.height(if (sphere) 110.dp else 64.dp).aspectRatio(preview.width.toFloat() / preview.height, matchHeightConstraintsFirst = true)
+                .semantics { contentDescription = "The panorama so far" },
+        ) {
+            drawImage(preview.asImageBitmap(), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+            fun place(yaw: Double, pitch: Double) = Offset(
+                ((Orientation.wrap(yaw - state.heading) / 360 + 0.5) * size.width).toFloat(),
+                (((90 - pitch) / 180 * crop.fullHeight - crop.top) / crop.height * size.height).toFloat(),
+            )
+            motion?.second?.let { drawCircle(hud.text, 5.dp.toPx(), place(it.yaw, it.pitch), style = Stroke(2.dp.toPx())) }
+            state.next?.let { d ->
+                val yaw = Math.toDegrees(atan2(d[0].toDouble(), d[1].toDouble()))
+                drawCircle(hud.accent, 5.dp.toPx(), place(yaw, Math.toDegrees(asin(d[2].coerceIn(-1f, 1f).toDouble()))))
+            }
+        }
         Box(Modifier.fillMaxWidth().height(3.dp).background(hud.outline)) { Box(Modifier.fillMaxWidth(state.progress).height(3.dp).background(hud.accent)) }
     }
 }
