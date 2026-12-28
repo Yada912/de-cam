@@ -60,3 +60,14 @@ is only promised by some phones. Affects D16.
 ## R12 Faces from the camera
 [CaptureResult.STATISTICS_FACES](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#STATISTICS_FACES)
 gives boxes and scores when the lens lists a face detection mode. Not every lens does. Affects D19.
+
+## R30 Raw files from Android
+[DngCreator](https://developer.android.com/reference/android/hardware/camera2/DngCreator) writes uncompressed
+16-bit data with the lens shading as an opcode. [The DNG specification](https://helpx.adobe.com/camera-raw/digital-negative.html)
+describes both. Affects D33.
+
+## R31 Decoders that fail
+[MediaCodec.CodecException](https://developer.android.com/reference/android/media/MediaCodec.CodecException) can
+come at any time. On the emulator the fast decoder always fails inside an app, because its own security rules
+stop it. The export then starts again with the next decoder. The software decoder there is read by the GPU as if
+16 to 235 were 0 to 255, although the file says otherwise, so exports from the emulator look a little paler. Affects D30.

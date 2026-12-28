@@ -132,6 +132,7 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Range("Self-timer, seconds", c.timerSeconds.toFloat(), 0f..60f, whole = true) { v -> capture { it.copy(timerSeconds = v.toInt()) } }
             Range("Bracket step, stops", c.bracketStops, 0.3f..4f) { v -> capture { it.copy(bracketStops = v) } }
             Choice(listOf("3 photos", "5 photos"), "${c.bracketFrames} photos") { v -> capture { it.copy(bracketFrames = v.take(1).toInt()) } }
+            Toggle("Open the editor after each photo", config.behavior.editAfterPhoto) { v -> set { it.copy(behavior = it.behavior.copy(editAfterPhoto = v)) } }
             Toggle("Use the style in Pro too", config.style.inPro) { v -> set { it.copy(style = it.style.copy(inPro = v)) } }
             Toggle("Also keep the photo without its style", config.style.keepOriginal) { v -> set { it.copy(style = it.style.copy(keepOriginal = v)) } }
         }

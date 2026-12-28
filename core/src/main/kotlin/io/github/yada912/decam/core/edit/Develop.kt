@@ -6,6 +6,7 @@ import io.github.yada912.decam.core.color.WhiteBalance
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -208,6 +209,21 @@ object Develop {
         dial.unit == DialUnit.PIXELS -> decimals(value, 1)
         dial.min < 0 -> signed(value, 0)
         else -> "${value.roundToInt()}"
+    }
+
+    /** The dial value for a typed number, in the same words as [describe]. Null when it makes no sense. */
+    fun read(dial: Dial, text: String, shot: Shot = Shot()): Float? {
+        val t = text.trim().removeSuffix("%").removeSuffix("°").removeSuffix("K").removeSuffix("s").trim().replace(',', '.')
+        val parts = t.split('/')
+        val number = (if (parts.size == 2) (parts[0].toDoubleOrNull() ?: return null) / (parts[1].toDoubleOrNull() ?: return null) else t.toDoubleOrNull())
+            ?.takeIf { it.isFinite() } ?: return null
+        val value = when {
+            dial == Dials.ISO && shot.iso != null -> if (number > 0) ln(number / shot.iso) / ln(2.0) else return null
+            dial == Dials.SHUTTER && shot.exposureSeconds != null -> if (number > 0) ln(number / shot.exposureSeconds) / ln(2.0) else return null
+            dial == Dials.WARMTH && shot.kelvin != null -> if (number >= 1000) warmth(number, shot).toDouble() else return null
+            else -> number
+        }
+        return value.toFloat().coerceIn(dial.min, dial.max)
     }
 
     private fun niceIso(iso: Double): Int = if (iso < 1000) iso.roundToInt() else (iso / 10).roundToInt() * 10

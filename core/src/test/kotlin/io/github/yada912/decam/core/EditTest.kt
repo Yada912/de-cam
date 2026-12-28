@@ -461,4 +461,19 @@ class EditTest {
         val cut = ByteBuffer.wrap(whole.array(), 0, 5000).slice()
         assertThrows(RawException::class.java) { RawPicture.open(cut) }
     }
+
+    @Test
+    fun aTypedNumberMeansWhatTheDialShows() {
+        val shot = Shot(iso = 400, exposureSeconds = 1 / 60.0, kelvin = 5000.0)
+        assertEquals(1f, Develop.read(Dials.ISO, "800", shot)!!, 1e-4f)
+        assertEquals(-1f, Develop.read(Dials.SHUTTER, "1/120", shot)!!, 1e-4f)
+        assertEquals(6500.0, Develop.kelvin(Develop.read(Dials.WARMTH, "6500 K", shot)!!, shot), 1.0)
+        assertEquals(1.5f, Develop.read(Dials.EXPOSURE, "+1,5")!!, 0f)
+        assertEquals("the end of the dial", 5f, Develop.read(Dials.EXPOSURE, "99")!!, 0f)
+        for (bad in listOf("", "abc", "1/0", "-", "NaN")) assertNull(bad, Develop.read(Dials.SHUTTER, bad, shot))
+        assertNull(Develop.read(Dials.ISO, "-100", shot))
+        for (d in Dials.ALL) for (v in listOf(d.min, d.default, d.max)) {
+            assertEquals("$d at $v", v, Develop.read(d, Develop.describe(d, v))!!, d.step)
+        }
+    }
 }

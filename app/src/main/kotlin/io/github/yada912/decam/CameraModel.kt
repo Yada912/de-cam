@@ -79,6 +79,9 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
     var lastSaved by mutableStateOf<Uri?>(null)
         private set
 
+    /** A photo that was just taken and should open in the editor. */
+    var fresh by mutableStateOf<Uri?>(null)
+
     /** The open ruler or panel, by control name. */
     var panel by mutableStateOf<String?>(null)
         private set
@@ -163,6 +166,10 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
                 r.stoppedBy?.let { message = "Recording ended and was saved: ${it.name.lowercase().replace('_', ' ')}" }
             }
         }
+    }
+
+    fun edited(uri: Uri) {
+        lastSaved = uri
     }
 
     fun start() {
@@ -490,6 +497,7 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { photos ->
                 photos.lastOrNull { it.uri != null }?.let { lastSaved = it.uri }
                 message = photos.firstNotNullOfOrNull { it.warning }
+                if (tab == Tab.PHOTO && photos.size == 1 && config.config.value.behavior.editAfterPhoto) fresh = photos[0].uri
             }.onFailure { message = it.message }
         }
     }
