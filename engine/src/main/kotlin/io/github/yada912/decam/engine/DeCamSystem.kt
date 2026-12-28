@@ -461,7 +461,7 @@ class DeCamSystem(context: Context) {
         delay(LOCK_SETTLE_MS)
         val capture = try {
             PanoramaCapture(
-                render, kind, lens, panoramaPixels(size), sweepDegrees.toDouble(),
+                render, kind, lens, panoramaPixels(size), java.io.File(app.cacheDir, "panorama"), sweepDegrees.toDouble(),
                 orientationAt = { ns -> motion.at(ns + (camera.telemetry.value?.exposureNs ?: 0) / 2) },
                 exposureNs = { camera.telemetry.value?.exposureNs ?: 0 },
                 onProgress = { _panorama.value = it },

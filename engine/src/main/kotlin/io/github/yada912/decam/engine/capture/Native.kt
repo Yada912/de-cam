@@ -41,6 +41,11 @@ internal object NativePano {
     external fun add(handle: Long, rgba: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, matrix: FloatArray, quality: Float, report: FloatArray): Boolean
     external fun measure(first: ByteBuffer, second: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, turn: FloatArray): Float
     external fun compare(first: ByteBuffer, second: ByteBuffer, width: Int, height: Int, stride: Int, focal: Float, turns: FloatArray, scores: FloatArray): Boolean
+    /** Works out all directions, the lens and the brightness together, and moves on to an empty [canvas]. Returns 0 when that fails. */
+    external fun settle(handle: Long, canvas: Bitmap, top: Int): Float
+
+    /** Draws a frame, counted in the order of [add], where [settle] put it. */
+    external fun redraw(handle: Long, index: Int, frame: Bitmap): Boolean
     external fun bounds(handle: Long, out: IntArray): Boolean
     external fun read(handle: Long, bitmap: Bitmap, left: Int, top: Int, spanX: Int, spanY: Int): Boolean
     external fun destroy(handle: Long)

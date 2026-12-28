@@ -1,6 +1,7 @@
 package io.github.yada912.decam.engine.capture
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.SystemClock
 import android.util.Log
@@ -14,6 +15,7 @@ import io.github.yada912.decam.core.pano.PanoramaKind
 import io.github.yada912.decam.core.pano.Quat
 import io.github.yada912.decam.core.pano.SphereCrop
 import io.github.yada912.decam.engine.gl.RenderEngine
+import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.abs
 
@@ -39,7 +41,9 @@ data class PanoramaState(
 internal class FinishedPanorama(val bitmap: Bitmap, val crop: SphereCrop)
 
 /**
- * Watches where the phone points, picks frames and stitches them as they come, so nothing waits at the end.
+ * Watches where the phone points and picks frames. While turning they are only joined roughly, on a small
+ * canvas, and kept as files. At the end all of them are lined up with each other at once and drawn at full
+ * size. Joined one by one, small errors add up and the circle does not close.
  * A phone that is still busy with one frame skips to the next good one, so its speed only sets how many
  * photos go in. [claimed] is the lens as the phone describes it. The first bit of turning shows what it
  * really is, see [onMeasured].
@@ -49,6 +53,8 @@ internal class PanoramaCapture(
     private val kind: PanoramaKind,
     private val claimed: Lens,
     private val maxPixels: Long,
+    /** Where the photos wait until all of them can be joined. Emptied before and after. */
+    private val folder: File,
     private val sweepLimit: Double,
     private val orientationAt: (Long) -> Quat?,
     private val exposureNs: () -> Long,
@@ -78,6 +84,9 @@ internal class PanoramaCapture(
     private var previous: Pair<Quat, Long>? = null
     private var moving: Held? = null
     private var movingSpeed = 0.0
+
+    /** Carries each photo to its file. */
+    private var page: Bitmap? = null
 
     /** How long after the light the time on a frame is. */
     @Volatile
@@ -196,11 +205,15 @@ internal class PanoramaCapture(
     private fun add(pixels: ByteBuffer, stride: Int, q: Quat, quality: Float) {
         val began = SystemClock.elapsedRealtime()
         if (pano == 0L) {
-            crop = PanoramaCanvas.plan(kind, lens, maxPixels, Orientation.view(q).pitch)
-            canvas = runCatching { Bitmap.createBitmap(crop.fullWidth, crop.height, Bitmap.Config.ARGB_8888) }.getOrNull()
+            folder.deleteRecursively()
+            folder.mkdirs()
+            crop = PanoramaCanvas.plan(kind, lens, ROUGH_PIXELS, Orientation.view(q).pitch)
+            canvas = canvas(crop)
             pano = canvas?.let { NativePano.create(it, crop.top) } ?: 0
             if (pano == 0L) return end()
         }
+        // Out of room. What there is still makes a picture.
+        if (!keep(pixels, stride, state.shots)) return end()
         val turned = Quat.axis(guide.heading!!, 0.0, 0.0, 1.0) * q
         NativePano.add(pano, pixels, lens.width, lens.height, stride, lens.focalPx.toFloat(), turned.toMatrix(), quality, report)
         corrections += report.toList()
@@ -209,6 +222,25 @@ internal class PanoramaCapture(
         state = state.copy(shots = state.shots + 1, correction = report[0], preview = preview() ?: state.preview, crop = crop)
         onProgress(state)
         if (state.hint == PanoramaHint.DONE) end()
+    }
+
+    private fun canvas(crop: SphereCrop): Bitmap? = try {
+        Bitmap.createBitmap(crop.fullWidth, crop.height, Bitmap.Config.ARGB_8888)
+    } catch (e: OutOfMemoryError) {
+        null
+    }
+
+    private fun file(index: Int) = File(folder, "$index.jpg")
+
+    private fun keep(pixels: ByteBuffer, stride: Int, index: Int): Boolean {
+        val bitmap = page?.takeIf { it.width == stride / 4 } ?: Bitmap.createBitmap(stride / 4, lens.height, Bitmap.Config.ARGB_8888).also { page = it }
+        var source = pixels.duplicate().apply { clear() }
+        if (source.capacity() < stride * lens.height) {
+            // The last row may come without its padding.
+            source = ByteBuffer.allocateDirect(stride * lens.height).put(source).apply { clear() }
+        }
+        bitmap.copyPixelsFromBuffer(source)
+        return runCatching { file(index).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) } }.getOrDefault(false)
     }
 
     private fun preview(): Bitmap? {
@@ -223,21 +255,52 @@ internal class PanoramaCapture(
     fun finish(): FinishedPanorama? {
         var result: FinishedPanorama? = null
         tap.close {
-            onProgress(state.copy(finishing = true))
+            onProgress(state.copy(finishing = true, progress = 0f))
             // Stopped after a single frame. That is still a picture.
             first?.takeIf { pano == 0L }?.let(::begin)
-            if (pano != 0L) result = runCatching { cut() }.getOrNull()
+            if (pano != 0L) {
+                result = runCatching { cut(join()) }.onFailure { Log.w("DECAM", "the panorama could not be joined", it) }.getOrNull()
+                if (pano != 0L) NativePano.destroy(pano)
+                pano = 0
+            }
+            folder.deleteRecursively()
             Log.i("DECAM", "panorama of ${state.shots} photos, ${workMs / state.shots.coerceAtLeast(1)} ms each")
         }
         return result
     }
 
+    /** Lines everything up and draws it again at full size, or as large as memory allows. */
+    private fun join(): Bitmap {
+        val began = SystemClock.elapsedRealtime()
+        val pitch = 90 - (crop.top + crop.height / 2.0) / crop.fullHeight * 180
+        for (part in longArrayOf(1, 2, 4)) {
+            val size = PanoramaCanvas.plan(kind, lens, maxPixels / part, pitch)
+            val full = canvas(size) ?: continue
+            val scale = NativePano.settle(pano, full, size.top)
+            if (scale == 0f) continue
+            canvas?.recycle()
+            canvas = full
+            crop = size
+            val settled = SystemClock.elapsedRealtime()
+            val options = BitmapFactory.Options().apply { inMutable = true }
+            for (i in 0 until state.shots) {
+                val photo = BitmapFactory.decodeFile(file(i).path, options) ?: continue
+                options.inBitmap = photo
+                NativePano.redraw(pano, i, photo)
+                onProgress(state.copy(finishing = true, progress = (i + 1f) / state.shots, preview = preview() ?: state.preview, crop = crop))
+            }
+            Log.i("DECAM", "lined up in ${settled - began} ms, drawn in ${SystemClock.elapsedRealtime() - settled} ms, lens $scale")
+            return full
+        }
+        return canvas!!
+    }
+
     /** A sphere is saved whole. A sweep loses its empty and ragged edges. */
-    private fun cut(): FinishedPanorama? {
-        val whole = canvas!!
+    private fun cut(whole: Bitmap): FinishedPanorama? {
         val b = IntArray(5)
         val known = NativePano.bounds(pano, b)
         NativePano.destroy(pano)
+        pano = 0
         if (!known) return null
         if (kind == PanoramaKind.SPHERE || b[3] < 32) return FinishedPanorama(whole, crop)
         val part = SphereCrop(crop.fullWidth, b[0], crop.top + b[2], b[1], b[3])
@@ -254,5 +317,8 @@ internal class PanoramaCapture(
         /** After this much turning the first two frames no longer overlap enough to compare. */
         const val GIVE_UP_DEGREES = 25.0
         const val PREVIEW_MS = 300L
+
+        /** Enough for the small map and for placing each frame. */
+        const val ROUGH_PIXELS = 2_000_000L
     }
 }

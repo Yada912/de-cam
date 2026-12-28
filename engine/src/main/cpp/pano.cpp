@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <utility>
 
 #include "locked_bitmap.h"
 #include "workers.h"
@@ -67,18 +68,61 @@ Grey halved(const Grey& g) {
     return o;
 }
 
+// What is remembered of each frame, so that all of them can be lined up together at the end.
+struct Kept {
+    Mat sensor, r;
+    Grey small;
+    float focal, quality, gain;
+    int w, h;
+};
+
 struct Pano {
-    int fullWidth, top, height;
-    uint8_t* canvas;  // The pixels of a bitmap that stays locked, so the finished picture needs no copy. RGB plus how far inside its frame each pixel was, 0 meaning empty.
-    jobject bitmap;
+    int fullWidth = 0, top = 0, height = 0;
+    uint8_t* canvas = nullptr;  // The pixels of a bitmap that stays locked, so the finished picture needs no copy. RGB plus how far inside its frame each pixel was, 0 meaning empty.
+    jobject bitmap = nullptr;
     std::vector<float> sines, cosines;  // By column.
     Mat drift{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
     float focalScale = 1;
     int frames = 0;
+    std::vector<Kept> kept;
     Mat lastSensor{}, lastAligned{};
     double felt[3] = {}, shown[3] = {};  // Total turn in degrees, by the gyroscope and by the picture.
 
     uint8_t* px(int x, int y) { return canvas + (static_cast<size_t>(y) * fullWidth + x) * 4; }
+
+    // Takes the pixels of [b] as the canvas and lets go of the one before.
+    bool use(JNIEnv* env, jobject b, int newTop) {
+        AndroidBitmapInfo info{};
+        if (AndroidBitmap_getInfo(env, b, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return false;
+        const int w = static_cast<int>(info.width), h = static_cast<int>(info.height);
+        if (w < 256 || w > 16'000 || newTop < 0 || h < 16 || newTop + h > w / 2) return false;
+        void* pixels = nullptr;
+        if (AndroidBitmap_lockPixels(env, b, &pixels) != 0) return false;
+        release(env);
+        fullWidth = w, height = h, top = newTop;
+        canvas = static_cast<uint8_t*>(pixels);
+        bitmap = env->NewGlobalRef(b);
+        std::fill_n(canvas, static_cast<size_t>(w) * h * 4, uint8_t{0});
+        sines.resize(w);
+        cosines.resize(w);
+        for (int x = 0; x < w; ++x) {
+            const float yaw = ((static_cast<float>(x) + 0.5f) / static_cast<float>(w) - 0.5f) * 2 * kPi;
+            sines[x] = std::sin(yaw);
+            cosines[x] = std::cos(yaw);
+        }
+        return true;
+    }
+
+    void release(JNIEnv* env) {
+        if (!canvas) return;
+        // The fourth byte was the stitcher's own. From here on it is an ordinary, solid picture.
+        inBands(height, [&](int from, int to) {
+            for (size_t i = static_cast<size_t>(from) * fullWidth; i < static_cast<size_t>(to) * fullWidth; ++i) canvas[i * 4 + 3] = 255;
+        });
+        AndroidBitmap_unlockPixels(env, bitmap);
+        env->DeleteGlobalRef(bitmap);
+        canvas = nullptr;
+    }
 
     bool toCanvas(const float* d, float& x, float& y) const {
         x = (std::atan2(d[0], d[1]) / (2 * kPi) + 0.5f) * static_cast<float>(fullWidth) - 0.5f;
@@ -173,7 +217,8 @@ struct Fit {
 };
 
 // Gauss-Newton on brightness. Finds the turn that lays [seen], the new frame, over [expected].
-void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fit) {
+// [alone] keeps it on this thread, for callers that already share their work out.
+void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fit, bool alone = false) {
     const float cx = static_cast<float>(seen.w) / 2, cy = static_cast<float>(seen.h) / 2;
     for (int round = 0; round < rounds; ++round) {
         const Mat turn = rotation(fit.w);
@@ -181,7 +226,7 @@ void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fi
         double error = 0;
         int used = 0;
         std::mutex lock;
-        inBands(seen.h - 2, [&](int from, int to) {
+        const auto work = [&](int from, int to) {
         double a_[kUnknowns][kUnknowns + 1] = {};
         double error_ = 0;
         int used_ = 0;
@@ -223,7 +268,9 @@ void refine(const Grey& seen, const Grey& expected, float f, int rounds, Fit& fi
             for (int k = i; k <= kUnknowns; ++k) a[i][k] += a_[i][k];
         error += error_;
         used += used_;
-        });
+        };
+        if (alone) work(0, seen.h - 2);
+        else inBands(seen.h - 2, work);
         fit.used = used;
         fit.error = used > 0 ? static_cast<float>(error / used) : 1e9f;
         if (used < 60 || round == rounds - 1) return;
@@ -303,6 +350,140 @@ void blend(Pano& p, const Frame& f, const Mat& r, float gain, float quality) {
     });
 }
 
+// The picture of [b] as a camera would see it that is turned by [turn] against it. [turn] takes the new camera's rays to b's.
+Grey seenFrom(const Grey& b, const Mat& turn, float f) {
+    Grey o{b.w, b.h, std::vector<float>(b.v.size(), -1)};
+    const float cx = static_cast<float>(b.w) / 2, cy = static_cast<float>(b.h) / 2;
+    for (int y = 0; y < o.h; ++y)
+        for (int x = 0; x < o.w; ++x) {
+            const float ray[3] = {(static_cast<float>(x) + 0.5f - cx) / f, -(static_cast<float>(y) + 0.5f - cy) / f, -1};
+            float d[3];
+            turn.apply(ray, d);
+            if (d[2] > -0.1f) continue;
+            const float px = cx + f * d[0] / -d[2] - 0.5f, py = cy - f * d[1] / -d[2] - 0.5f;
+            if (px < 0 || py < 0 || px >= static_cast<float>(b.w - 1) || py >= static_cast<float>(b.h - 1)) continue;
+            const int ix = static_cast<int>(px), iy = static_cast<int>(py);
+            const float tx = px - static_cast<float>(ix), ty = py - static_cast<float>(iy);
+            o.v[static_cast<size_t>(y) * o.w + x] =
+                (b.at(ix, iy) * (1 - tx) + b.at(ix + 1, iy) * tx) * (1 - ty) + (b.at(ix, iy + 1) * (1 - tx) + b.at(ix + 1, iy + 1) * tx) * ty;
+        }
+    return o;
+}
+
+// One thing two overlapping frames say: in world axes, how much further [a] has to turn than [b] does.
+struct Link {
+    int a, b;
+    float turn[3] = {0, 0, 0}, light = 0, weight = 0;
+    float felt = 0, shown = 0;  // How far apart they are by the gyroscope, and by the picture along the same axis.
+};
+
+void measureLinks(const std::vector<Kept>& k, std::vector<Link>& links, float focalScale, int finest) {
+    inBands(static_cast<int>(links.size()), [&](int from, int to) {
+        for (int n = from; n < to; ++n) {
+            Link& l = links[n];
+            l.weight = 0;
+            const Kept &a = k[l.a], &b = k[l.b];
+            const float f = a.focal * focalScale * static_cast<float>(a.small.w) / static_cast<float>(a.w);
+            const Grey expected = seenFrom(b.small, b.r.transposed() * a.r, f);
+            std::vector<Grey> seen{a.small}, want{expected};
+            while (seen.size() < 3) seen.push_back(halved(seen.back())), want.push_back(halved(want.back()));
+            Fit none, fit;
+            refine(seen[finest], want[finest], f / static_cast<float>(1 << finest), 1, none, true);
+            if (none.used < seen[finest].w * seen[finest].h / 8) continue;
+            for (int level = 2; level >= finest; --level) refine(seen[level], want[level], f / static_cast<float>(1 << level), 10, fit, true);
+            const float angle = std::sqrt(fit.w[0] * fit.w[0] + fit.w[1] * fit.w[1] + fit.w[2] * fit.w[2]);
+            if (angle > 0.16f || fit.used < none.used / 2 || fit.error > none.error * 1.01f || fit.error > 14) continue;
+            const Mat corrected = a.r * rotation(fit.w).transposed();
+            turnVector(corrected * a.r.transposed(), l.turn);
+            l.light = std::log(std::clamp(fit.gain + fit.bias / 110, 0.6f, 1.6f));
+            l.weight = static_cast<float>(fit.used) / static_cast<float>(seen[finest].w * seen[finest].h) / (1 + fit.error / 4);
+            float g[3], s[3];
+            turnVector(b.sensor.transposed() * a.sensor, g);
+            turnVector(b.r.transposed() * corrected, s);
+            l.felt = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+            l.shown = l.felt < 1e-4f ? 0 : (g[0] * s[0] + g[1] * s[1] + g[2] * s[2]) / l.felt;
+        }
+    });
+}
+
+// Lines all frames up with each other at once. Doing it one by one lets small errors add up, and then the
+// circle does not close. Returns the focal length as a multiple of what the frames came with.
+float settle(std::vector<Kept>& k, float focalScale) {
+    const int n = static_cast<int>(k.size());
+    if (n < 2) return focalScale;
+    auto forward = [&](int i, int j) {
+        const Mat &a = k[i].r, &b = k[j].r;
+        return a.m[2] * b.m[2] + a.m[5] * b.m[5] + a.m[8] * b.m[8];
+    };
+    const float narrow = std::atan(static_cast<float>(std::min(k[0].w, k[0].h)) / 2 / (k[0].focal * focalScale)) * 2;
+    // Start again from the gyroscope, which is a little wrong everywhere and never far wrong.
+    for (auto& f : k) f.r = f.sensor;
+    std::vector<Link> links;
+    for (int i = 1; i < n; ++i) {
+        std::vector<std::pair<float, int>> near;
+        for (int j = 0; j < i; ++j)
+            if (const float c = forward(i, j); c > std::cos(narrow * 0.62f)) near.emplace_back(c, j);
+        // The one before, the closest ones, and some further away, which hold the whole together.
+        std::sort(near.rbegin(), near.rend());
+        std::vector<int> chosen{i - 1};
+        for (size_t m = 0; m < near.size() && chosen.size() < 7; m += std::max<size_t>(1, near.size() / 6))
+            if (near[m].second != i - 1) chosen.push_back(near[m].second);
+        for (int j : chosen) links.push_back({i, j});
+    }
+    for (int round = 0; round < 4; ++round) {
+        // Half the detail finds the way. Only the last round needs all of it.
+        measureLinks(k, links, focalScale, round < 3 ? 1 : 0);
+        if (round < 2) {
+            // How much longer or shorter each step looks than the gyroscope felt it is the error of the lens.
+            std::vector<float> ratio;
+            for (const Link& l : links)
+                if (l.weight > 0 && l.felt > 0.05f) ratio.push_back(l.shown / l.felt);
+            if (ratio.size() >= 6) {
+                std::nth_element(ratio.begin(), ratio.begin() + static_cast<long>(ratio.size() / 2), ratio.end());
+                focalScale = std::clamp(focalScale * ratio[ratio.size() / 2], 0.8f, 1.25f);
+            }
+            if (round == 0) continue;
+        }
+        std::vector<float> w(static_cast<size_t>(n) * 3, 0), light(n, 0), trust(links.size(), 1);
+        for (int outer = 0; outer < 4; ++outer) {
+            for (int sweep = 0; sweep < 150; ++sweep) {
+                std::vector<float> top(static_cast<size_t>(n) * 4, 0), sum(n, 0);
+                for (size_t m = 0; m < links.size(); ++m) {
+                    const Link& l = links[m];
+                    const float q = l.weight * trust[m];
+                    if (q <= 0) continue;
+                    for (int c = 0; c < 3; ++c) {
+                        top[l.a * 4 + c] += q * (w[l.b * 3 + c] + l.turn[c]);
+                        top[l.b * 4 + c] += q * (w[l.a * 3 + c] - l.turn[c]);
+                    }
+                    top[l.a * 4 + 3] += q * (light[l.b] + l.light);
+                    top[l.b * 4 + 3] += q * (light[l.a] - l.light);
+                    sum[l.a] += q;
+                    sum[l.b] += q;
+                }
+                for (int i = 0; i < n; ++i) {
+                    // A thread to the gyroscope, so that a frame of a blank wall stays where it was felt.
+                    const float s = sum[i] + 0.004f;
+                    for (int c = 0; c < 3; ++c) w[i * 3 + c] += 0.9f * (top[i * 4 + c] / s - w[i * 3 + c]);
+                    light[i] += 0.9f * (top[i * 4 + 3] / (sum[i] + 0.02f) - light[i]);
+                }
+            }
+            // Links that disagree with all the others were false matches.
+            for (size_t m = 0; m < links.size(); ++m) {
+                const Link& l = links[m];
+                float off = 0;
+                for (int c = 0; c < 3; ++c) off += std::pow(w[l.a * 3 + c] - w[l.b * 3 + c] - l.turn[c], 2.0f);
+                trust[m] = 1 / (1 + off / (0.006f * 0.006f));
+            }
+        }
+        for (int i = 0; i < n; ++i) {
+            k[i].r = rotation(&w[static_cast<size_t>(i) * 3]) * k[i].r;
+            k[i].gain = std::exp(std::clamp(light[i], -0.35f, 0.35f));
+        }
+    }
+    return focalScale;
+}
+
 // How alike two frames look, -1 to 1, when [turn] takes the second camera's rays to the first and both have focal length f.
 float likeness(const Grey& a, const Grey& b, const Mat& turn, float f) {
     const float cx = static_cast<float>(a.w) / 2, cy = static_cast<float>(a.h) / 2;
@@ -331,24 +512,10 @@ float likeness(const Grey& a, const Grey& b, const Mat& turn, float f) {
 #define FN(name) Java_io_github_yada912_decam_engine_capture_NativePano_##name
 
 extern "C" JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jobject, jobject bitmap, jint top) {
-    AndroidBitmapInfo info{};
-    if (AndroidBitmap_getInfo(env, bitmap, &info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return 0;
-    const int fullWidth = static_cast<int>(info.width), height = static_cast<int>(info.height);
-    if (fullWidth < 256 || fullWidth > 16'000 || top < 0 || height < 16 || top + height > fullWidth / 2) return 0;
-    void* pixels = nullptr;
-    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != 0) return 0;
-    auto* p = new (std::nothrow) Pano{fullWidth, top, height, static_cast<uint8_t*>(pixels), env->NewGlobalRef(bitmap)};
-    if (!p) {
-        AndroidBitmap_unlockPixels(env, bitmap);
-        return 0;
-    }
-    std::fill_n(p->canvas, static_cast<size_t>(fullWidth) * height * 4, uint8_t{0});
-    p->sines.resize(fullWidth);
-    p->cosines.resize(fullWidth);
-    for (int x = 0; x < fullWidth; ++x) {
-        const float yaw = ((static_cast<float>(x) + 0.5f) / static_cast<float>(fullWidth) - 0.5f) * 2 * kPi;
-        p->sines[x] = std::sin(yaw);
-        p->cosines[x] = std::cos(yaw);
+    auto* p = new (std::nothrow) Pano;
+    if (p && !p->use(env, bitmap, top)) {
+        delete p;
+        p = nullptr;
     }
     return reinterpret_cast<jlong>(p);
 }
@@ -415,7 +582,27 @@ extern "C" JNIEXPORT jboolean JNICALL FN(add)(
     p->lastSensor = sensor;
     p->lastAligned = r;
     ++p->frames;
+    const int tiny = std::max(1, std::max(width, height) / 160);
+    p->kept.push_back({sensor, r, shrink(f, tiny), focal, quality, report[1], width, height});
     env->SetFloatArrayRegion(out, 0, 5, report);
+    return JNI_TRUE;
+}
+
+// Lines everything up. After this the frames are drawn again with [redraw], on a canvas of any size. Returns the focal scale.
+extern "C" JNIEXPORT jfloat JNICALL FN(settle)(JNIEnv* env, jobject, jlong handle, jobject canvas, jint top) {
+    auto* p = reinterpret_cast<Pano*>(handle);
+    if (!p || !p->use(env, canvas, top)) return 0;
+    return p->focalScale = settle(p->kept, p->focalScale);
+}
+
+// Draws frame number [index] where settle() put it. [bitmap] may be wider than the frame.
+extern "C" JNIEXPORT jboolean JNICALL FN(redraw)(JNIEnv* env, jobject, jlong handle, jint index, jobject bitmap) {
+    auto* p = reinterpret_cast<Pano*>(handle);
+    if (!p || index < 0 || index >= static_cast<jint>(p->kept.size())) return JNI_FALSE;
+    const Kept& k = p->kept[index];
+    Locked b(env, bitmap);
+    if (!b.pixels || static_cast<int>(b.info.width) < k.w || static_cast<int>(b.info.height) < k.h) return JNI_FALSE;
+    blend(*p, {b.pixels, k.w, k.h, static_cast<int>(b.info.stride), k.focal * p->focalScale}, k.r, k.gain, k.quality);
     return JNI_TRUE;
 }
 
@@ -537,11 +724,6 @@ extern "C" JNIEXPORT jboolean JNICALL FN(compare)(
 extern "C" JNIEXPORT void JNICALL FN(destroy)(JNIEnv* env, jobject, jlong handle) {
     auto* p = reinterpret_cast<Pano*>(handle);
     if (!p) return;
-    // The fourth byte was the stitcher's own. From here on it is an ordinary, solid picture.
-    inBands(p->height, [&](int from, int to) {
-        for (size_t i = static_cast<size_t>(from) * p->fullWidth; i < static_cast<size_t>(to) * p->fullWidth; ++i) p->canvas[i * 4 + 3] = 255;
-    });
-    AndroidBitmap_unlockPixels(env, p->bitmap);
-    env->DeleteGlobalRef(p->bitmap);
+    p->release(env);
     delete p;
 }
