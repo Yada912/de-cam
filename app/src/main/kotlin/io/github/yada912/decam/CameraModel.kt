@@ -27,6 +27,10 @@ import io.github.yada912.decam.core.record.VideoCodec
 import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.CaptureMode
 import io.github.yada912.decam.engine.DeCamSystem
+import io.github.yada912.decam.engine.camera.CameraControls
+import io.github.yada912.decam.engine.camera.ExposureControl
+import io.github.yada912.decam.engine.camera.FocusControl
+import io.github.yada912.decam.engine.camera.WhiteBalanceControl
 import io.github.yada912.decam.engine.capture.PhotoEdit
 import io.github.yada912.decam.engine.gl.PictureView
 import io.github.yada912.decam.engine.gl.RenderSettings
@@ -142,6 +146,8 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
                 if (system.camera.controls.value.followFaces != it.focus.faces) system.camera.setControls { c -> c.copy(followFaces = it.focus.faces) }
                 if (before.capture.jpegQuality != it.capture.jpegQuality || before.capture.aspect != it.capture.aspect || before.style != it.style) system.forgetPhotoSizes()
                 before = it
+                system.mainsHz = it.behavior.mainsHz
+                applyAuto()
                 style = it.style.current
                 sound = it.audio
                 system.audio.mainsHz = it.behavior.mainsHz
@@ -220,15 +226,27 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         this.tab = tab
         panel = null
         applyScanning()
+        applyAuto()
         applyMotion()
         render()
         if (reopen) openCamera()
     }
 
-    /** Only the chrome changes, so the picture never blinks. */
+    /** What the other of Snap and Pro was set to. */
+    private var parked = CameraControls()
+
+    /**
+     * Only settings change, so the picture never blinks. Exposure, colour and focus set by hand in Pro stay
+     * in Pro. Snap has no buttons to undo them, so there they would look like a bad automatic mode.
+     */
     fun togglePro() {
         pro = !pro
         panel = null
+        val now = system.camera.controls.value
+        val next = parked
+        parked = now
+        system.camera.setControls { it.copy(exposure = next.exposure, whiteBalance = next.whiteBalance, focus = next.focus, flatProfile = next.flatProfile) }
+        applyAuto()
         applySound()
         render()
     }
@@ -288,6 +306,8 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
             "focus_map" -> view = if (view == PictureView.FOCUS_MAP) PictureView.NORMAL else PictureView.FOCUS_MAP
             "bracket" -> bracketOn = !bracketOn
             "level" -> state(Feature.LEVEL).let { if (it.usable) levelOn = !levelOn else message = it.reason }
+            "auto" -> toggleAuto()
+            "clear_text" -> capture { it.copy(clearText = !it.clearText) }
             "crosshair" -> config.update { it.copy(monitoring = it.monitoring.copy(crosshair = !it.monitoring.crosshair)) }
             "timer" -> capture { it.copy(timerSeconds = TIMERS[(TIMERS.indexOf(it.timerSeconds) + 1) % TIMERS.size]) }
             "aspect" -> capture { it.copy(aspect = ASPECTS[(ASPECTS.indexOf(it.aspect) + 1) % ASPECTS.size]) }
@@ -296,6 +316,19 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         }
         applyMotion()
         render()
+    }
+
+    val autoOn get() = config.config.value.auto.let { if (pro) it.inPro else it.enabled }
+
+    private fun applyAuto() {
+        system.autoMode = autoOn && tab != Tab.AUDIO
+    }
+
+    /** Switching it on in Pro also takes back what was set by hand, or there would be nothing left to do. */
+    private fun toggleAuto() {
+        val on = !autoOn
+        if (on && pro) system.camera.setControls { it.copy(exposure = ExposureControl.Auto(), whiteBalance = WhiteBalanceControl.Auto, focus = FocusControl.Continuous) }
+        config.update { it.copy(auto = if (pro) it.auto.copy(inPro = on) else it.auto.copy(enabled = on)) }
     }
 
     fun capture(change: (CaptureConfig) -> CaptureConfig) = config.update { it.copy(capture = change(it.capture)) }
@@ -417,7 +450,7 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
         val peak = Hud.color(m.peakingColor)
         system.render.settings = RenderSettings(
             style = if (styleActive) style else PhotoStyle(),
-            lutEnabled = lutName != null,
+            lutEnabled = pro && lutName != null,
             bakeLut = bakeLut,
             peakingColor = floatArrayOf(peak.red, peak.green, peak.blue),
             peakingThreshold = if (pro && peaking) m.peakingThreshold else 0f,
@@ -497,7 +530,7 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
     private val dng get() = pro && state(Feature.RAW_DNG).usable
 
     private fun edit(crop: Boolean = true) = config.config.value.capture.let {
-        PhotoEdit(if (styleActive) style else PhotoStyle(), if (crop) HudConfigCodec.ASPECTS[it.aspect] else null, it.jpegQuality)
+        PhotoEdit(if (styleActive) style else PhotoStyle(), if (crop) HudConfigCodec.ASPECTS[it.aspect] else null, it.jpegQuality, it.clearText && (tab == Tab.PHOTO || tab == Tab.SCAN))
     }
 
     /** Holding the shutter in photo mode. The picture already goes through the GPU, so nothing has to restart. */

@@ -334,10 +334,13 @@ private fun SnapTopBar(model: CameraModel, openSettings: () -> Unit) {
     val features by model.system.features.collectAsStateWithLifecycle()
     val recording by model.system.recording.collectAsStateWithLifecycle()
     val room by roomLeft(model)
+    val auto by model.system.auto.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val sound = model.tab == Tab.AUDIO
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { hud.config.layout.snapPills.filter { !sound || it == "timer" }.forEach { name ->
             when (name) {
+                "auto" -> Pill(if (model.autoOn) auto?.scene?.label ?: "Auto" else "Auto off", { model.toggle("auto") }, icon = "auto", active = model.autoOn, description = "Automatic mode")
+                "clear_text" -> if (model.tab == Tab.PHOTO || model.tab == Tab.SCAN) Pill("Clear text", { model.toggle("clear_text") }, icon = "clear_text", active = hud.config.capture.clearText)
                 "flash" -> Pill(
                     controls.flash.name.lowercase().replaceFirstChar(Char::uppercase),
                     {

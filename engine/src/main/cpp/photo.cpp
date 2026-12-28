@@ -66,6 +66,123 @@ float gainFor(const Stack& s, float gain) {
     return std::clamp(58000.0f / static_cast<float>((bin + 1) << 6), 1.0f, 16.0f);
 }
 
+inline int lumaOf(const uint8_t* p) { return (p[0] * 54 + p[1] * 183 + p[2] * 19) >> 8; }
+
+inline float smooth(float a, float b, float v) {
+    const float t = std::clamp((v - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
+// Mean over a square, on a small grid. Runs twice over the data, once along each axis.
+void boxMean(std::vector<float>& v, int w, int h, int r) {
+    std::vector<float> line(std::max(w, h));
+    auto pass = [&](int count, int lines, int step, int next) {
+        for (int l = 0; l < lines; ++l) {
+            float* p = v.data() + static_cast<size_t>(l) * next;
+            float sum = 0;
+            int n = 0;
+            for (int i = 0; i < std::min(r, count); ++i, ++n) sum += p[static_cast<size_t>(i) * step];
+            for (int i = 0; i < count; ++i) {
+                if (i + r < count) sum += p[static_cast<size_t>(i + r) * step], ++n;
+                if (i - r - 1 >= 0) sum -= line[i - r - 1], --n;
+                line[i] = p[static_cast<size_t>(i) * step];
+                p[static_cast<size_t>(i) * step] = sum / static_cast<float>(n);
+            }
+        }
+    };
+    pass(w, h, 1, w);
+    pass(h, w, w, 1);
+}
+
+// Pulls ink and paper apart where they have come close, and sharpens strokes by their own width. It works
+// with what the camera caught and invents nothing, so a letter that cannot be read stays that way.
+void clearBlock(const Locked& b, int left, int top, int right, int bottom, int line) {
+    const int width = static_cast<int>(b.info.width), height = static_cast<int>(b.info.height);
+    const int margin = std::max(4, line / 2);
+    const int x0 = std::max(0, left - margin), y0 = std::max(0, top - margin);
+    const int x1 = std::min(width, right + margin), y1 = std::min(height, bottom + margin);
+    const int w = x1 - x0, h = y1 - y0;
+    if (w < 8 || h < 8) return;
+    const size_t n = static_cast<size_t>(w) * h;
+    std::vector<uint8_t> luma(n);
+    inBands(h, [&](int from, int to) {
+        for (int y = from; y < to; ++y)
+            for (int x = 0; x < w; ++x) luma[static_cast<size_t>(y) * w + x] = static_cast<uint8_t>(lumaOf(b.row(y0 + y) + (x0 + x) * 4));
+    });
+    // Local mean and spread on a grid a few times coarser than the letters.
+    const int cell = std::clamp(line / 8, 1, 16);
+    const int gw = (w + cell - 1) / cell, gh = (h + cell - 1) / cell;
+    std::vector<float> mean(static_cast<size_t>(gw) * gh), square(static_cast<size_t>(gw) * gh);
+    inBands(gh, [&](int from, int to) {
+        for (int gy = from; gy < to; ++gy)
+            for (int gx = 0; gx < gw; ++gx) {
+                float s = 0, q = 0;
+                int c = 0;
+                for (int y = gy * cell; y < std::min(h, (gy + 1) * cell); ++y)
+                    for (int x = gx * cell; x < std::min(w, (gx + 1) * cell); ++x, ++c) {
+                        const float v = luma[static_cast<size_t>(y) * w + x];
+                        s += v;
+                        q += v * v;
+                    }
+                mean[static_cast<size_t>(gy) * gw + gx] = s / static_cast<float>(c);
+                square[static_cast<size_t>(gy) * gw + gx] = q / static_cast<float>(c);
+            }
+    });
+    const int reach = std::max(2, line / cell);
+    boxMean(mean, gw, gh, reach);
+    boxMean(square, gw, gh, reach);
+    // A stroke is about a tenth of the line high.
+    const int stroke = std::clamp(line / 12, 1, 6);
+    const float area = static_cast<float>((2 * stroke + 1) * (2 * stroke + 1));
+    inBands(h, [&](int from, int to) {
+        std::vector<int> columns(w);
+        for (int y = from; y < to; ++y) {
+            if (y == from) {
+                for (int d = -stroke; d <= stroke; ++d) {
+                    const uint8_t* p = luma.data() + static_cast<size_t>(std::clamp(y + d, 0, h - 1)) * w;
+                    for (int x = 0; x < w; ++x) columns[x] += p[x];
+                }
+            } else {
+                const uint8_t* in = luma.data() + static_cast<size_t>(std::min(y + stroke, h - 1)) * w;
+                const uint8_t* out = luma.data() + static_cast<size_t>(std::max(y - stroke - 1, 0)) * w;
+                for (int x = 0; x < w; ++x) columns[x] += in[x] - out[x];
+            }
+            const float gyf = std::clamp((static_cast<float>(y) + 0.5f) / static_cast<float>(cell) - 0.5f, 0.0f, static_cast<float>(gh - 1));
+            const int gy = std::min(static_cast<int>(gyf), std::max(0, gh - 2));
+            const float fy = gyf - static_cast<float>(gy);
+            const int gy2 = std::min(gy + 1, gh - 1);
+            int sum = 0;
+            for (int d = -stroke; d <= stroke; ++d) sum += columns[std::clamp(d, 0, w - 1)];
+            uint8_t* p = b.row(y0 + y) + x0 * 4;
+            const float edgeY = static_cast<float>(std::min(y0 > 0 ? y : h, y1 < height ? h - 1 - y : h));
+            for (int x = 0; x < w; ++x, p += 4) {
+                if (x > 0) sum += columns[std::min(x + stroke, w - 1)] - columns[std::max(x - stroke - 1, 0)];
+                const float gxf = std::clamp((static_cast<float>(x) + 0.5f) / static_cast<float>(cell) - 0.5f, 0.0f, static_cast<float>(gw - 1));
+                const int gx = std::min(static_cast<int>(gxf), std::max(0, gw - 2));
+                const float fx = gxf - static_cast<float>(gx);
+                const int gx2 = std::min(gx + 1, gw - 1);
+                auto at = [&](const std::vector<float>& g) {
+                    const float a = g[static_cast<size_t>(gy) * gw + gx] * (1 - fx) + g[static_cast<size_t>(gy) * gw + gx2] * fx;
+                    const float c = g[static_cast<size_t>(gy2) * gw + gx] * (1 - fx) + g[static_cast<size_t>(gy2) * gw + gx2] * fx;
+                    return a * (1 - fy) + c * fy;
+                };
+                const float m = at(mean);
+                const float spread = std::sqrt(std::max(0.0f, at(square) - m * m));
+                // An empty patch only holds noise, and must not be blown up.
+                const float real = smooth(3.0f, 9.0f, spread);
+                const float gain = std::clamp(58.0f / std::max(spread, 1.0f), 1.0f, 2.6f);
+                const float v = luma[static_cast<size_t>(y) * w + x];
+                const float detail = v - static_cast<float>(sum) / area;
+                const float wanted = m + (v - m) * gain + detail * 0.9f * std::sqrt(gain);
+                const float edgeX = static_cast<float>(std::min(x0 > 0 ? x : w, x1 < width ? w - 1 - x : w));
+                const float fade = std::min(1.0f, std::min(edgeX, edgeY) / static_cast<float>(margin));
+                const float change = (std::clamp(wanted, 0.0f, 255.0f) - v) * real * fade;
+                for (int k = 0; k < 3; ++k) p[k] = static_cast<uint8_t>(std::clamp(static_cast<float>(p[k]) + change, 0.0f, 255.0f) + 0.5f * (change != 0));
+            }
+        }
+    });
+}
+
 }  // namespace
 
 #define FN(cls, name) Java_io_github_yada912_decam_engine_capture_##cls##_##name
@@ -100,6 +217,22 @@ FN(NativePhoto, style)(JNIEnv* env, jobject, jobject bitmap, jfloatArray table, 
             }
         }
     });
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+FN(NativePhoto, clearText)(JNIEnv* env, jobject, jobject bitmap, jintArray blocks) {
+    Locked b(env, bitmap);
+    const jsize count = env->GetArrayLength(blocks);
+    if (!b.pixels || count % 5 != 0) return JNI_FALSE;
+    std::vector<jint> v(count);
+    env->GetIntArrayRegion(blocks, 0, count, v.data());
+    const int width = static_cast<int>(b.info.width), height = static_cast<int>(b.info.height);
+    for (jsize i = 0; i < count; i += 5) {
+        const int l = std::clamp(v[i], 0, width), t = std::clamp(v[i + 1], 0, height);
+        const int r = std::clamp(v[i + 2], 0, width), d = std::clamp(v[i + 3], 0, height);
+        if (r > l && d > t) clearBlock(b, l, t, r, d, std::clamp(v[i + 4], 4, 2000));
+    }
     return JNI_TRUE;
 }
 

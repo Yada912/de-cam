@@ -274,6 +274,8 @@ fun ProDeck(model: CameraModel) {
                     "crosshair" -> hud.config.monitoring.crosshair
                     "bracket" -> model.bracketOn
                     "timer" -> hud.config.capture.timerSeconds > 0
+                    "auto" -> hud.config.auto.inPro
+                    "clear_text" -> hud.config.capture.clearText
                     "guides" -> model.guidesOn
                     "grid" -> model.gridOn
                     "lut" -> model.lutName != null || model.panel == name
@@ -294,4 +296,5 @@ private val LABELS = mapOf(
     "lut" to "LUT", "focus" to "Focus", "wb" to "WB", "peaking" to "Peak", "zebra" to "Zebra", "false_color" to "False",
     "screens" to "Screens", "clipping" to "Clip", "focus_map" to "Sharp", "level" to "Level", "crosshair" to "Centre",
     "bracket" to "Bracket", "timer" to "Timer", "style" to "Style", "guides" to "Guides", "grid" to "Grid", "audio" to "Audio",
+    "auto" to "Auto", "clear_text" to "Text",
 )

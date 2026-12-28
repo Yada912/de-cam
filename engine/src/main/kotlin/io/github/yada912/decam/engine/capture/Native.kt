@@ -15,6 +15,9 @@ internal object NativePhoto {
 
     /** Changes [bitmap] in place. [lut] may be null when only grain is wanted. */
     external fun style(bitmap: Bitmap, lut: FloatArray?, size: Int, grain: Float): Boolean
+
+    /** [blocks] holds left, top, right, bottom and line height for each block of writing. */
+    external fun clearText(bitmap: Bitmap, blocks: IntArray): Boolean
 }
 
 internal object NativeStack {
