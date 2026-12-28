@@ -4,8 +4,7 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Proven on the emulator
 
-- All 98 unit tests in `core`, and 45 of the 52 device tests in `engine`. The other seven, in `CameraTest`,
-  passed for 0.1 and still have to be run again with the editor added.
+- All 98 unit tests in `core`, and 52 device tests in `engine`.
 - GPU: picture upright, LUT within 2 of 255 of the CPU version, false colour, zebra, peaking, histogram and parade.
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
