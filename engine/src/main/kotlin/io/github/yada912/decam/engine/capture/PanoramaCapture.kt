@@ -215,7 +215,8 @@ internal class PanoramaCapture(
         // Out of room. What there is still makes a picture.
         if (!keep(pixels, stride, state.shots)) return end()
         val turned = Quat.axis(guide.heading!!, 0.0, 0.0, 1.0) * q
-        NativePano.add(pano, pixels, lens.width, lens.height, stride, lens.focalPx.toFloat(), turned.toMatrix(), quality, report)
+        // The files and the frames the stitcher knows are counted alike, so one it refuses must not count.
+        if (!NativePano.add(pano, pixels, lens.width, lens.height, stride, lens.focalPx.toFloat(), turned.toMatrix(), quality, report)) return
         corrections += report.toList()
         workMs += SystemClock.elapsedRealtime() - began
         // Only this thread is at work here. The one that draws waits until the frame is dealt with.

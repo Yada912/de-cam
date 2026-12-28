@@ -9,8 +9,8 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
 - The optimised release build starts, shows the camera, takes photos, records and scans without a crash.
-- Panorama and photo sphere, taken live while the emulated phone was turned at 30 degrees a second. The sphere took 125 photos and
-  closes without doubled edges. On surfaces without detail, such as plain ceilings, faint steps can remain.
+- Panorama and photo sphere, taken live while the emulated phone was turned at 30 degrees a second. The sphere took 125 photos, and
+  175 at 25 degrees a second. It closes without doubled objects. Fine patterns can still be soft where two photos meet.
 - Automatic mode: the saved look equals the viewfinder, and the meter reads the untouched picture. Clear text: contrast of
   faint writing went from 70 to 157 of 255, with no letter read worse and the rest of the picture unchanged.
 - Long exposure (10 s live), light trails, time-lapse, half-speed video and bracketing, each saved to a file.
