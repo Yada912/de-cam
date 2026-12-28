@@ -15,6 +15,7 @@ More pictures: [Pro](docs/images/screens-pro.jpg), [settings](docs/images/screen
 
 - **Ten modes:** photo, video, scan, audio, both cameras at once, panorama, 360 photo sphere, long
   exposure up to 12 hours, time-lapse and slow motion.
+- **Automatic mode:** reads the scene and sets brightness, colour and shutter. A switch makes writing in photos clearer.
 - **Focus:** automatic, on a face that it follows, on a point you tap or lock, or by hand.
 - **Snap:** photo styles on a grid pad, crop shapes, brightness and a self-timer.
 - **Pro:** shutter, ISO, focus and white balance by hand, LUTs, bracketing, and small live screens for

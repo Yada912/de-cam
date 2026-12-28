@@ -116,6 +116,14 @@ class AutoTest {
         }
     }
 
+    /** Nothing in the picture says whether the light or the floor is beige. The phone's own guess stands. */
+    @Test
+    fun aFloorThatFillsThePictureKeepsItsColour() {
+        val floor = World { x, y -> (0.2 + 0.1 * ((x * 5 + y * 3) % 23) / 23).let { Triple(it * 1.28, it, it * 0.64) } }
+        val look = run(floor).last().first.look
+        assertTrue("$look", look.red > 0.96f && look.blue < 1.045f)
+    }
+
     @Test
     fun movementIsSeenAndAChangeOfExposureIsNot() {
         val big = World { x, y -> grey(if ((x / 16 + y / 16) % 2 == 0) 0.1 else 0.5) }

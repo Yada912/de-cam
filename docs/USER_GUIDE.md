@@ -1,6 +1,6 @@
 # User guide
 
-For version 0.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
+For the version after 0.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
 
 ## Install
 
@@ -17,6 +17,15 @@ camera and microphone. A newer version installs over the old one and keeps your 
 
 Photos are saved in `DCIM/de-cam` and videos in `Movies/de-cam`. Sound goes to `Recordings/de-cam`, or to
 `Music/de-cam` before Android 12.
+
+## Automatic mode
+
+Snap starts with **Auto** on. It works like the automatic mode of a camera: it looks at the scene and sets
+brightness, colour and shutter by itself. The button shows what it found: Portrait, Backlight, Night, Motion, Text or
+Close-up. Tap it to turn it off, and only the phone's own automatic is left. Pro starts without it.
+
+**Clear text** makes writing in your photos and scans easier to read, and leaves the rest of the picture alone. It is
+off until you tap it. It cannot bring back letters that are too blurred to read.
 
 ## Focus
 
@@ -37,8 +46,8 @@ Photos are saved in `DCIM/de-cam` and videos in `Movies/de-cam`. Sound goes to `
 | Scan | Point at a barcode, QR code or text, then tap the result |
 | Audio | Sound only. See below |
 | Dual | Both cameras in one video, in a corner or split. The switch button swaps them, also while recording |
-| Pano | Press the shutter, then turn slowly. It ends at the angle you chose, or when you press again |
-| 360 | Press the shutter, then aim the ring at each dot until none is left. Stand still and turn around the phone |
+| Pano | Press the shutter, then turn slowly to either side. Photos are taken by themselves. It ends at the angle you chose, or when you press again |
+| 360 | Press the shutter, then turn on the spot and follow the arrow. Photos are taken by themselves, and more of them the slower you turn. Dots show what is missing. It ends when everything is covered, or when you press again. Then wait a moment while it is joined |
 | Long | Choose a time or type one, such as `45s`, `2m` or `1h 30m`, up to 12 hours. Use a tripod. "Trails" keeps lights as lines and "Night" gathers more light |
 | Lapse | A time-lapse, 5 to 900 times faster. Settings has every speed in between |
 | Slo-mo | Half speed, from 60 frames a second |

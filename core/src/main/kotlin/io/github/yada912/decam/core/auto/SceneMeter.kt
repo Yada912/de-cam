@@ -15,6 +15,8 @@ data class SceneStats(
     val blue: Float = 1f,
     /** How much grey there was to judge by, 0 to 1. */
     val neutral: Float = 0f,
+    /** From a view filled by one plain surface, 0, to one with darks, lights or other colours, 1. */
+    val variety: Float = 1f,
     /** Change since the last look, whatever the brightness did. Null on the first one. */
     val motion: Float? = null,
 )
@@ -26,6 +28,9 @@ class SceneMeter(private val width: Int, private val height: Int) {
     private var cells = FloatArray(CELLS_X * CELLS_Y)
     private var before = FloatArray(CELLS_X * CELLS_Y)
     private var seen = false
+
+    /** Share of the picture with a clear colour of its own. */
+    private var coloured = 0f
 
     fun reset() {
         seen = false
@@ -48,9 +53,12 @@ class SceneMeter(private val width: Int, private val height: Int) {
             cells[(i / width) * CELLS_Y / height * CELLS_X + (i % width) * CELLS_X / width] += y.toFloat()
         }
         val (red, blue, neutral) = cast(rgba)
+        // Greys only prove a cast when dark and bright things share it, or when other colours stand beside them.
+        val range = level(n - n / 10) - level(n / 10)
+        val variety = maxOf(ramp(range, 0.12f, 0.35f), ramp(coloured, 0.05f, 0.25f))
         return SceneStats(
             median = level(n / 2), peak = level(n - n / 100), clipped = clipped.toFloat() / n,
-            crushed = histogram.take(5).sum().toFloat() / n, red = red, blue = blue, neutral = neutral, motion = motion(),
+            crushed = histogram.take(5).sum().toFloat() / n, red = red, blue = blue, neutral = neutral, variety = variety, motion = motion(),
         )
     }
 
@@ -87,6 +95,7 @@ class SceneMeter(private val width: Int, private val height: Int) {
         var share = 0f
         var tiles = 0
         repeat(3) { round ->
+            var colours = 0
             var sumR = 0f
             var sumG = 0f
             var sumB = 0f
@@ -99,13 +108,17 @@ class SceneMeter(private val width: Int, private val height: Int) {
                 if (g < 0.12f || maxOf(r, g, b) > 0.94f) continue
                 val off = (abs(r * red - g) + abs(b * blue - g)) / g
                 val w = 1 - off / (if (round == 0) 0.32f else 0.2f)
-                if (w <= 0) continue
+                if (w <= 0) {
+                    colours++
+                    continue
+                }
                 sumR += r * w
                 sumG += g * w
                 sumB += b * w
                 weight += w
                 tileNeutral[(i / width) * TILES / height * TILES + (i % width) * TILES / width] += w
             }
+            coloured = colours.toFloat() / (width * height)
             if (weight < 1) return Triple(1f, 1f, 0f)
             red = sumG / sumR
             blue = sumG / sumB

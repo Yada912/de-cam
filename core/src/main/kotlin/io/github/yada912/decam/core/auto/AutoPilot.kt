@@ -142,7 +142,9 @@ class AutoPilot {
     private fun look(r: SceneReading, scene: Scene, light: Float?): AutoLook {
         val s = r.stats
         // Warm light at night and on skin is part of the picture, so less of it is taken away.
-        val strength = 0.8f * s.neutral * (if (r.faces) 0.5f else 1f) * (if (light != null && light < 5) 0.6f else 1f)
+        // A beige floor that fills the view looks just like a grey one under a lamp. Paper is known to be white.
+        val sure = if (scene == Scene.TEXT) 1f else 0.2f + 0.8f * s.variety
+        val strength = 0.8f * sure * s.neutral * (if (r.faces) 0.5f else 1f) * (if (light != null && light < 5) 0.6f else 1f)
         fun gain(v: Float) = 1 + ((v - 1) * strength).coerceIn(-MOST_CAST, MOST_CAST)
         // Only where highlights hold the exposure down. A picture that is simply dark is meant to be.
         val held = ramp(s.peak, 0.75f, 0.9f)

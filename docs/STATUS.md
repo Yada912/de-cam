@@ -9,7 +9,10 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
 - The optimised release build starts, shows the camera, takes photos, records and scans without a crash.
-- Panorama and photo sphere, taken live while the emulated phone was turned. The sphere still has small steps at a few edges.
+- Panorama and photo sphere, taken live while the emulated phone was turned at 30 degrees a second. The sphere took 125 photos and
+  closes without doubled edges. On surfaces without detail, such as plain ceilings, faint steps can remain.
+- Automatic mode: the saved look equals the viewfinder, and the meter reads the untouched picture. Clear text: contrast of
+  faint writing went from 70 to 157 of 255, with no letter read worse and the rest of the picture unchanged.
 - Long exposure (10 s live), light trails, time-lapse, half-speed video and bracketing, each saved to a file.
 - Styles: a saved photo differs from the viewfinder by at most 1 of 255.
 - Both cameras in one video, and swapping them while recording.
@@ -23,6 +26,8 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 | What | Why |
 | --- | --- |
 | Manual shutter, ISO, focus, Kelvin | The emulator camera the app uses accepts none of them |
+| Automatic mode in real light: white balance, faces, flash, freezing movement | The emulator has one lit room, no faces, no real flash and no manual exposure |
+| Speed of joining a sphere | Measured on the emulator only |
 | Flat profile on a sensor | No custom tone curve on the emulator |
 | DNG | The emulator's RAW lacks data that a DNG must have. The app reports this |
 | Photo buffer levels 1 to 3 | The emulator only does the ordinary capture |

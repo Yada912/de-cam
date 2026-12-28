@@ -1,5 +1,18 @@
 # Changelog
 
+## Not released yet
+
+Tested on an emulator only.
+
+- **Automatic mode**, on from the start in Snap: it reads the scene and sets brightness, colour and shutter. The
+  button at the top names what it sees, such as Portrait, Backlight, Night or Text.
+- Photos may gather light for longer in dim rooms, where they used to come out dark, and wait for brightness and colour to settle. The flash is measured
+  before the photo.
+- **Clear text** makes writing in photos and scans easier to read. It is a switch, and off from the start.
+- **360 and panorama** take photos by themselves while you turn, more of them the slower you go. An arrow shows where
+  to go next, dots show what is missing, and a small map shows the picture so far.
+- All panorama photos are lined up with each other at the end, so the circle closes without doubled edges.
+
 ## 0.1 (27 December 2026)
 
 First public version. Tested on an emulator only.

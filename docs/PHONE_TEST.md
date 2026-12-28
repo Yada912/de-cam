@@ -13,7 +13,9 @@ About ten minutes. The first step matters most, because it decides what Pro can 
 9. While recording, swipe the app away from recents. Open the video in the gallery.
 10. Audio: plug in or pair a microphone. Does it appear in the list, and does "Listening to" change when you pick it?
 11. Dual: does the second picture appear, or does the app say that the phone refuses?
-12. Pano: a slow half turn outdoors. Then 360, and aim at every dot. Look for doubled edges.
+12. Pano: a slow half turn outdoors. Then 360: follow the arrow until it ends by itself. Look for doubled edges, and note the number of photos and how long the joining takes.
 13. Long: 30 seconds on a tripod in the dark. Note the "light gathered" share.
 14. Focus: point at a face. Do corners appear around it, and do they stay on while the person walks? Try two people, and tap the smaller one.
 15. Press and hold on something near, wait for "Focus locked", then move the phone. Focus and brightness should not change.
+16. Auto: photograph a person before a window, a lamp-lit room and a white page, each with Auto on and off. Which looks closer to what you saw?
+17. Clear text: photograph a receipt with it on and off.
