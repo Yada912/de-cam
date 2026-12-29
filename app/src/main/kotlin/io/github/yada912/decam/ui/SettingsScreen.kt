@@ -111,11 +111,16 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
         }
         Section("Buttons") {
             Text("Top bar in Snap", style = hud.label, color = hud.dim)
-            Many(listOf("flash", "style", "aspect", "ev", "timer", "storage", "audio").map { it to name(it) }, config.layout.snapPills) { v -> set { it.copy(layout = it.layout.copy(snapPills = v)) } }
+            Many(listOf("auto", "clear_text", "flash", "style", "aspect", "ev", "timer", "storage", "audio").map { it to name(it) }, config.layout.snapPills) { v -> set { it.copy(layout = it.layout.copy(snapPills = v)) } }
             Text("Top bar in Pro", style = hud.label, color = hud.dim)
             Many(listOf("fps", "shutter", "lens", "iso", "wb", "codec", "storage").map { it to name(it) }, config.layout.proPills) { v -> set { it.copy(layout = it.layout.copy(proPills = v)) } }
             Text("Tools in Pro", style = hud.label, color = hud.dim)
             Many(HudConfigCodec.DECK.map { it to name(it) }, config.layout.proDeck) { v -> set { it.copy(layout = it.layout.copy(proDeck = v)) } }
+        }
+        Section("Automatic mode") {
+            Toggle("Set the camera up from the scene in Snap", config.auto.enabled) { v -> set { it.copy(auto = it.auto.copy(enabled = v)) } }
+            Toggle("In Pro too", config.auto.inPro) { v -> set { it.copy(auto = it.auto.copy(inPro = v)) } }
+            Text("It protects bright areas, opens up shadows, cleans a colour cast, and picks a shorter exposure when something moves. What you set by hand always stays.", style = hud.label, color = hud.dim)
         }
         Section("Focus") {
             val c = config.focus
@@ -129,6 +134,8 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             val c = config.capture
             Choice(HudConfigCodec.ASPECTS.keys.toList(), c.aspect) { v -> capture { it.copy(aspect = v) } }
             Range("JPEG quality", c.jpegQuality.toFloat(), 50f..100f, whole = true) { v -> capture { it.copy(jpegQuality = v.toInt()) } }
+            Toggle("Make writing in photos clearer", c.clearText) { v -> capture { it.copy(clearText = v) } }
+            Text("Latin letters only. It brings out what the camera caught and never invents letters.", style = hud.label, color = hud.dim)
             Range("Self-timer, seconds", c.timerSeconds.toFloat(), 0f..60f, whole = true) { v -> capture { it.copy(timerSeconds = v.toInt()) } }
             Range("Bracket step, stops", c.bracketStops, 0.3f..4f) { v -> capture { it.copy(bracketStops = v) } }
             Choice(listOf("3 photos", "5 photos"), "${c.bracketFrames} photos") { v -> capture { it.copy(bracketFrames = v.take(1).toInt()) } }
@@ -232,6 +239,7 @@ private fun Many(options: List<Pair<String, String>>, chosen: List<String>, onCh
 private fun name(id: String) = when (id) {
     "ev" -> "Brightness"
     "storage" -> "Space left"
+    "clear_text" -> "Clear text"
     "crosshair" -> "Centre mark"
     "false_color" -> "False colour"
     "focus_map" -> "Sharpness"

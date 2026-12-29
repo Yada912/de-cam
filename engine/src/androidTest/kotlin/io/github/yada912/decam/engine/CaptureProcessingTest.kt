@@ -11,7 +11,12 @@ import io.github.yada912.decam.core.frame.FrameRect
 import io.github.yada912.decam.core.image.JpegTags
 import io.github.yada912.decam.core.monitor.MonitorKind
 import io.github.yada912.decam.core.monitor.MonitorScreen
+import io.github.yada912.decam.core.pano.Lens
 import io.github.yada912.decam.core.pano.Orientation
+import io.github.yada912.decam.core.pano.PanoramaGuide
+import io.github.yada912.decam.core.pano.PanoramaHint
+import io.github.yada912.decam.core.pano.PanoramaKind
+import io.github.yada912.decam.core.pano.Projection
 import io.github.yada912.decam.core.pano.Quat
 import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.capture.NativePano
@@ -82,45 +87,83 @@ class CaptureProcessingTest {
         return out
     }
 
+    /** Where frames are taken when somebody turns after the arrow at [speed] degrees a second. */
+    private fun walk(lens: Lens, speed: Double): List<Pair<Double, Double>> {
+        val guide = PanoramaGuide(PanoramaKind.SPHERE, lens)
+        var yaw = 0.0
+        var pitch = 0.0
+        var i = 0L
+        return buildList {
+            while (true) {
+                val step = guide.step(looking(yaw, pitch, 0.0), i++ * 33_333_333, 10_000_000)
+                if (step.capture) add(yaw to pitch)
+                if (step.hint == PanoramaHint.DONE) return@buildList
+                val d = Orientation.direction(guide.next!!.yaw + guide.heading!!, guide.next!!.pitch)
+                val (degrees, right, up) = Projection(looking(yaw, pitch, 0.0), lens).way(FloatArray(3) { d[it].toFloat() })
+                val go = minOf(degrees.toDouble(), speed / 30)
+                pitch = (pitch + up * go).coerceIn(-89.9, 89.9)
+                yaw += right * go / kotlin.math.cos(Math.toRadians(pitch)).coerceAtLeast(0.1)
+            }
+        }
+    }
+
     /** Average error of the stitched canvas against the world, and the share of the canvas that is covered. */
-    private fun stitch(noise: Double, focalError: Double, sphere: Boolean, seed: Int = 7): Pair<Double, Int> {
+    private fun stitch(noise: Double, focalError: Double, sphere: Boolean, seed: Int = 7, settle: Boolean = true): Pair<Double, Int> {
         val w = 270
         val h = 360
         val f = 260.0
         val full = 1632
         val random = Random(seed)
-        val pano = NativePano.create(full, 0, full / 2)
+        val pano = NativePano.create(Bitmap.createBitmap(full, full / 2, Bitmap.Config.ARGB_8888), 0)
         val report = FloatArray(5)
-        val shots = if (sphere) {
-            io.github.yada912.decam.core.pano.PanoramaGuide.sphereTargets(io.github.yada912.decam.core.pano.Lens(f, w, h)).map { it.yaw to it.pitch }
-        } else {
-            (0..20).map { it * 7.0 to sin(it * 0.7) * 1.5 }
-        }
+        val shots = if (sphere) walk(Lens(f, w, h), 25.0) else (0..20).map { it * 7.0 to sin(it * 0.7) * 1.5 }
         val wander = DoubleArray(3)
+        val frames = mutableListOf<Bitmap>()
         shots.forEachIndexed { i, (yaw, pitch) ->
             val truth = looking(yaw, pitch, if (i == 0) 0.0 else random.nextDouble(-2.0, 2.0))
             // A gyroscope drifts, so each error builds on the last one.
             if (i > 0) for (a in 0..2) wander[a] = (wander[a] + (random.nextDouble() * 2 - 1) * noise).coerceIn(-1.5 * noise, 1.5 * noise)
             val sensed = Quat.axis(wander[0], 1.0, 0.0, 0.0) * Quat.axis(wander[1], 0.0, 1.0, 0.0) * Quat.axis(wander[2], 0.0, 0.0, 1.0) * truth
             val frame = photograph(truth, w, h, f, 1 + 0.06 * sin(i.toDouble()))
-            assertTrue(NativePano.add(pano, frame, w, h, w * 4, (f * (1 + focalError)).toFloat(), sensed.toMatrix(), report))
+            assertTrue(NativePano.add(pano, frame, w, h, w * 4, (f * (1 + focalError)).toFloat(), sensed.toMatrix(), 1f, report))
+            if (settle) frames += Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(frame.rewind()) }
+        }
+        if (settle) {
+            val t = System.nanoTime()
+            val scale = NativePano.settle(pano, Bitmap.createBitmap(full, full / 2, Bitmap.Config.ARGB_8888), 0)
+            Log.i("DECAM_TEST", "settled ${shots.size} in ${(System.nanoTime() - t) / 1_000_000} ms, lens ${scale * (1 + focalError)}")
+            frames.forEachIndexed { i, b -> assertTrue(NativePano.redraw(pano, i, b)) }
         }
         val picture = Bitmap.createBitmap(full, full / 2, Bitmap.Config.ARGB_8888)
         assertTrue(NativePano.read(pano, picture, 0, 0, full, full / 2))
         val bounds = IntArray(5)
         assertTrue(NativePano.bounds(pano, bounds))
         NativePano.destroy(pano)
-        var error = 0.0
-        var n = 0
-        for (y in 0 until full / 2 step 5) for (x in 0 until full step 5) {
-            val c = Color.green(picture.getPixel(x, y))
-            if (c == 0) continue
-            val d = Orientation.direction(((x + 0.5) / full - 0.5) * 360, (0.5 - (y + 0.5) / (full / 2)) * 180)
-            error += abs(c - world(d))
-            n++
+        val points = buildList {
+            for (y in 0 until full / 2 step 5) for (x in 0 until full step 5) {
+                val c = Color.green(picture.getPixel(x, y))
+                if (c != 0) add(Orientation.direction(((x + 0.5) / full - 0.5) * 360, (0.5 - (y + 0.5) / (full / 2)) * 180) to c)
+            }
         }
-        Log.i("DECAM_TEST", "stitch noise $noise focal $focalError sphere $sphere: error ${error / n}, bounds ${bounds.toList()}, last ${report.toList()}")
-        return error / n to bounds[4]
+        // A picture that is turned as a whole looks no worse, and nothing could tell. What counts is that its parts agree.
+        fun off(turn: DoubleArray, step: Int): Double {
+            val m = (Quat.axis(turn[0], 1.0, 0.0, 0.0) * Quat.axis(turn[1], 0.0, 1.0, 0.0) * Quat.axis(turn[2], 0.0, 0.0, 1.0)).toMatrix()
+            return points.indices.step(step).map { i ->
+                val (d, c) = points[i]
+                abs(c - world(DoubleArray(3) { m[it * 3] * d[0] + m[it * 3 + 1] * d[1] + m[it * 3 + 2] * d[2] }))
+            }.average()
+        }
+        val whole = DoubleArray(3)
+        val sparse = maxOf(1, points.size / 2000)
+        for (size in doubleArrayOf(0.4, 0.15, 0.05)) repeat(6) {
+            for (axis in 0..2) for (way in listOf(-size, size)) {
+                val tried = whole.copyOf().also { it[axis] += way }
+                if (off(tried, sparse) < off(whole, sparse)) whole[axis] = tried[axis]
+            }
+        }
+        val error = off(whole, 1)
+        Log.i("DECAM_TEST", "stitch ${shots.size} photos, settled $settle noise $noise focal $focalError sphere $sphere: error $error, whole turned ${whole.toList()}, bounds ${bounds.toList()}, last ${report.toList()}")
+        return error to bounds[4]
     }
 
     @Test
@@ -129,9 +172,9 @@ class CaptureProcessingTest {
         val rough = stitch(1.0, 0.0, sphere = false).first
         val wrongLens = stitch(0.7, 0.03, sphere = false).first
         // One degree of error is 4.5 pixels here. Uncorrected it gives an error of about 20.
-        assertTrue("perfect $perfect", perfect < 6)
-        assertTrue("rough $rough", rough < perfect + 5)
-        assertTrue("wrong lens $wrongLens", wrongLens < perfect + 9)
+        assertTrue("perfect $perfect", perfect < 2)
+        assertTrue("rough $rough", rough < 2)
+        assertTrue("wrong lens $wrongLens", wrongLens < 2)
     }
 
     /** Phones have been seen to be wrong by a factor of two. */
@@ -156,15 +199,36 @@ class CaptureProcessingTest {
     @Test
     fun sphereIsCoveredAndCloses() {
         val (error, covered) = stitch(0.7, 0.01, sphere = true)
+        val oneByOne = stitch(0.7, 0.01, sphere = true, settle = false).first
         assertTrue("covered $covered", covered >= 985)
-        assertTrue("error $error", error < 14)
+        assertTrue("$oneByOne one by one, $error together", error < oneByOne / 3 && error < 2)
+    }
+
+    /** At the size a phone uses. An emulator's time says little about a phone, but much about a change. */
+    @Test
+    fun stitchingAtFullSizeKeepsUp() {
+        val f = 1000.0
+        val canvas = Bitmap.createBitmap(6272, 3136, Bitmap.Config.ARGB_8888)
+        val pano = NativePano.create(canvas, 0)
+        val report = FloatArray(5)
+        val times = (0..6).map { i ->
+            val q = looking(i * 6.0, 0.0, 0.0)
+            val frame = photograph(q, 1080, 1440, f, 1.0)
+            val t = System.nanoTime()
+            assertTrue(NativePano.add(pano, frame, 1080, 1440, 4320, f.toFloat(), (Quat.axis(0.2 * i, 0.0, 0.0, 1.0) * q).toMatrix(), 1f, report))
+            (System.nanoTime() - t) / 1_000_000
+        }
+        NativePano.destroy(pano)
+        canvas.recycle()
+        Log.i("DECAM_TEST", "stitching at full size $times ms")
+        assertTrue("$times", times.drop(1).average() < 400)
     }
 
     @Test
     fun sweepLosesItsRaggedEdgesAndMayCrossTheSeam() {
-        val pano = NativePano.create(1632, 200, 400)
+        val pano = NativePano.create(Bitmap.createBitmap(1632, 400, Bitmap.Config.ARGB_8888), 200)
         for (yaw in listOf(150.0, 165.0, 180.0, 195.0)) {
-            NativePano.add(pano, photograph(looking(yaw, 0.0, 0.0), 270, 360, 260.0, 1.0), 270, 360, 1080, 260f, looking(yaw, 0.0, 0.0).toMatrix(), FloatArray(5))
+            NativePano.add(pano, photograph(looking(yaw, 0.0, 0.0), 270, 360, 260.0, 1.0), 270, 360, 1080, 260f, looking(yaw, 0.0, 0.0).toMatrix(), 1f, FloatArray(5))
         }
         val b = IntArray(5)
         assertTrue(NativePano.bounds(pano, b))

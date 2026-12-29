@@ -1,13 +1,17 @@
 package io.github.yada912.decam.engine.vision
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -19,11 +23,14 @@ import io.github.yada912.decam.core.scan.DetectionKind
 import io.github.yada912.decam.core.scan.NormRect
 import io.github.yada912.decam.core.scan.ScanStabilizer
 import io.github.yada912.decam.core.scan.VisionThrottle
+import io.github.yada912.decam.engine.capture.TextBlock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.hypot
 
 data class VisionStats(val scans: Long, val averageMs: Double, val lastError: String? = null)
 
@@ -140,6 +147,36 @@ class VisionPipeline(
             }
     }
 
+    /**
+     * Finds the writing in a finished photo. [turn] is how many degrees clockwise the picture must turn to
+     * stand upright, because sideways letters are not recognised. Takes a while, so not for the main thread.
+     */
+    internal fun findText(picture: Bitmap, turn: Int): List<TextBlock> {
+        if (users.getAndUpdate { if (it > 0) it + 1 else it } <= 0) return emptyList()
+        try {
+            val scale = minOf(1f, TEXT_SIDE.toFloat() / maxOf(picture.width, picture.height))
+            val there = Matrix().apply {
+                postScale(scale, scale)
+                postRotate(turn.toFloat())
+            }
+            val upright = Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, there, true)
+            // createBitmap moves the turned picture back to the corner, so the way back has to do the same.
+            val area = RectF(0f, 0f, picture.width.toFloat(), picture.height.toFloat()).also(there::mapRect)
+            there.postTranslate(-area.left, -area.top)
+            val back = Matrix().also(there::invert)
+            val found = Tasks.await(textClient.value.process(InputImage.fromBitmap(upright, 0)), 20, TimeUnit.SECONDS)
+            if (upright !== picture) upright.recycle()
+            return found.textBlocks.filter { block -> block.text.count { it.isLetterOrDigit() } >= 2 }.mapNotNull { block ->
+                val box = RectF(block.boundingBox ?: return@mapNotNull null).also(back::mapRect)
+                val heights = block.lines.mapNotNull { line -> line.cornerPoints?.let { hypot((it[3].x - it[0].x).toFloat(), (it[3].y - it[0].y).toFloat()) } }.sorted()
+                val height = heights.getOrNull(heights.size / 2) ?: return@mapNotNull null
+                TextBlock(box.left.toInt(), box.top.toInt(), box.right.toInt(), box.bottom.toInt(), (height / scale).toInt())
+            }
+        } finally {
+            leave()
+        }
+    }
+
     private fun publish(found: List<Detection>) {
         synchronized(stabilizer) { _detections.value = stabilizer.update(found, SystemClock.elapsedRealtime()) }
     }
@@ -184,5 +221,8 @@ class VisionPipeline(
         const val WIDTH = 768
         const val HEIGHT = 1024
         private const val MIN_TEXT = 4
+
+        /** Letters need about 16 pixels. More picture than this costs memory and finds little more. */
+        private const val TEXT_SIDE = 2560
     }
 }

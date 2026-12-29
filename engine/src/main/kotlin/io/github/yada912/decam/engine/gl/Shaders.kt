@@ -2,6 +2,8 @@ package io.github.yada912.decam.engine.gl
 
 /** What a compiled program does. A feature that is off is not compiled in, so it costs nothing. */
 internal data class ShaderKey(
+    /** The automatic mode's own correction, before any style. */
+    val look: Boolean = false,
     val style: Boolean = false,
     val lut: Boolean = false,
     val overlays: Boolean = false,
@@ -33,6 +35,18 @@ internal object Shaders {
         in vec2 vScreen;
         out vec4 outColor;
         float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    """
+
+    private const val LOOK = """
+        uniform vec3 uLook; // red, blue, shadow lift
+        // The same maths as AutoLook.apply.
+        vec3 applyLook(vec3 c) {
+            float keep = 1.0 - smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)));
+            vec3 t = c * vec3(1.0 + (uLook.x - 1.0) * keep, 1.0, 1.0 + (uLook.y - 1.0) * keep);
+            float y = luma(c);
+            float dark = 1.0 - min(y, 1.0);
+            return clamp(t * (y / max(luma(t), 1e-4) * (1.0 + 2.0 * uLook.z * dark * dark * dark * dark)), 0.0, 1.0);
+        }
     """
 
     private const val STYLE = """
@@ -152,10 +166,12 @@ internal object Shaders {
     fun main(key: ShaderKey): String = buildString {
         append(OES_HEADER)
         if (key.dense) append("\n#define DENSE\n")
+        if (key.look) append(LOOK)
         if (key.style) append(STYLE)
         if (key.lut) append(LUT)
         if (key.overlays) append(OVERLAYS)
         append("void main() {\n vec3 c = texture(uCamera, vUv).rgb;\n")
+        if (key.look) append(" c = applyLook(c);\n")
         if (key.style) append(" c = applyStyle(c);\n")
         append(" vec3 signal = c;\n")
         if (key.lut) append(" c = applyLut(c);\n")

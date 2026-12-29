@@ -67,6 +67,10 @@ data class CameraControls(
     val stabilization: Boolean = true,
     /** Keeps automatic white balance from drifting between frames that will be joined. */
     val whiteBalanceLocked: Boolean = false,
+    /** Added by the automatic mode to what the user asked for, in the same steps. */
+    val autoEvSteps: Int = 0,
+    /** Keeps the frame rate up in dim light, at the cost of brightness. Video always does. */
+    val steadyRate: Boolean = false,
 )
 
 /**
@@ -164,15 +168,19 @@ internal class ControlApplier(
         if (caps.hasFlash) {
             b.set(CaptureRequest.FLASH_MODE, if (c.flash == FlashControl.TORCH) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
         }
-        if (caps.evSteps > 0) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, auto.evSteps.coerceIn(-caps.evSteps, caps.evSteps))
+        if (caps.evSteps > 0) b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, (auto.evSteps + c.autoEvSteps).coerceIn(-caps.evSteps, caps.evSteps))
         b.set(CaptureRequest.CONTROL_AE_LOCK, auto.locked || pointSettled && (c.focus as? FocusControl.Point)?.locked == true)
-        fpsRange(c.fps)?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+        fpsRange(c.fps, video || c.steadyRate)?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         return null
     }
 
-    /** A fixed range such as [30, 30] is preferred: a floating one makes video stutter in dim light. */
-    fun fpsRange(fps: Int): Range<Int>? = caps.aeFpsRanges
-        .filter { it[1] == fps }.maxByOrNull { it[0] }
+    /**
+     * Video takes a fixed range such as [30, 30], because a floating one stutters in dim light. A photo takes
+     * a floating one: at 30 frames a second no exposure can be longer than 1/30 s, which leaves rooms dark.
+     */
+    fun fpsRange(fps: Int, steady: Boolean): Range<Int>? = caps.aeFpsRanges
+        .filter { it[1] == fps }
+        .let { all -> if (steady) all.maxByOrNull { it[0] } else all.filter { it[0] >= SLOWEST_VIEW }.minByOrNull { it[0] } ?: all.minByOrNull { it[0] } }
         ?.let { Range(it[0], it[1]) }
         ?: caps.aeFpsRanges.maxByOrNull { it[1] }?.let { Range(it[0], it[1]) }
 
@@ -209,9 +217,18 @@ internal class ControlApplier(
         }
     }
 
-    private fun meter(b: CaptureRequest.Builder, region: MeteringRectangle) {
+    /** [surroundings] is how much the rest of the picture counts for brightness, against 1 for [region]. */
+    private fun meter(b: CaptureRequest.Builder, region: MeteringRectangle, surroundings: Float = 0f) {
         if (caps.focusRegions > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
-        if (caps.exposureRegions > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+        if (caps.exposureRegions < 1) return
+        val array = activeArray
+        val regions = if (surroundings > 0 && caps.exposureRegions > 1 && array != null) {
+            // A weight counts for every pixel, so a large area needs a small one.
+            val share = region.rect.width().toFloat() * region.rect.height() / (array.width().toFloat() * array.height())
+            val rest = (region.meteringWeight * share * surroundings).toInt().coerceIn(1, MeteringRectangle.METERING_WEIGHT_MAX)
+            arrayOf(region, MeteringRectangle(0, 0, array.width(), array.height(), rest))
+        } else arrayOf(region)
+        b.set(CaptureRequest.CONTROL_AE_REGIONS, regions)
     }
 
     private fun faceRegion(f: FrameRect, zoom: Float): MeteringRectangle? {
@@ -254,7 +271,9 @@ internal class ControlApplier(
                 // A region without weight is ignored, which gives the choice back to the phone. Some cameras keep
                 // the last region when none is sent, or when the one that is sent has no size.
                 val whole = MeteringRectangle(0, 0, activeArray?.width() ?: 0, activeArray?.height() ?: 0, 0)
-                meter(b, face?.takeIf { c.followFaces }?.let { faceRegion(it, c.zoomRatio) } ?: whole)
+                // Metering the face alone would burn out everything behind it.
+                val face = face?.takeIf { c.followFaces }?.let { faceRegion(it, c.zoomRatio) }
+                if (face != null) meter(b, face, surroundings = 0.5f) else meter(b, whole)
             }
         }
         // The video mode moves the lens gently, because every correction shows in the recording.
@@ -343,5 +362,8 @@ internal class ControlApplier(
     private companion object {
         /** Out of 100. Android calls 50 a sure face, and some phones stay well below it for a turned head. */
         const val MIN_FACE_SCORE = 20
+
+        /** Below this the viewfinder stops feeling live. */
+        const val SLOWEST_VIEW = 10
     }
 }

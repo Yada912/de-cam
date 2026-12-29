@@ -9,6 +9,8 @@ import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
+import io.github.yada912.decam.core.auto.AutoLook
+import io.github.yada912.decam.core.auto.SceneMeter
 import io.github.yada912.decam.core.capability.GpuCaps
 import io.github.yada912.decam.core.color.CubeLut
 import io.github.yada912.decam.core.frame.DualConfig
@@ -130,6 +132,19 @@ class RenderEngine {
     @Volatile
     var settings = RenderSettings()
 
+    /** The automatic mode's correction for the main camera. Apart from [settings], because it changes by itself. */
+    @Volatile
+    var look = AutoLook()
+
+    private var meter: MeterReader? = null
+
+    /** Hands out a small copy of the untouched picture, about every [everyMs]. Null stops it. */
+    fun setMeter(everyMs: Long, onPicture: ((ByteArray) -> Unit)?) = blocking {
+        egl.makeIdleCurrent()
+        meter?.release()
+        meter = onPicture?.let { MeterReader(SceneMeter.WIDTH, SceneMeter.HEIGHT, everyMs, it) }
+    }
+
     @Volatile
     var onError: (Throwable) -> Unit = {}
 
@@ -241,6 +256,7 @@ class RenderEngine {
             programs.values.forEach { it.release() }
             packProgram?.release()
             scopes?.release()
+            meter?.release()
             GLES30.glDeleteTextures(1, intArrayOf(lutTexture), 0)
             second?.release()
             main.release()
@@ -264,11 +280,21 @@ class RenderEngine {
         val timestamp = main.stream.timestamp
         val s = settings
         val lutReady = s.lutEnabled && lut != null
+        val looks = !look.changesNothing
+
+        meter?.run(timestamp) {
+            val program = programs.getOrPut(ShaderKey()) { GlProgram.render(Shaders.VERTEX, Shaders.main(ShaderKey())) }
+            program.use()
+            computeUv(main, SceneMeter.WIDTH.toFloat() / SceneMeter.HEIGHT, 0, 1f, 1f)
+            GLES30.glUniformMatrix4fv(program.uniform("uUvMatrix"), 1, false, uvMatrix, 0)
+            bindCamera(program, main)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        }
 
         encoder?.let { e ->
             val time = e.timeFor(timestamp) ?: return@let
             if (!egl.makeCurrent(e.target.egl)) return@let
-            val key = ShaderKey(style = !s.style.isNeutral, lut = lutReady && s.bakeLut)
+            val key = ShaderKey(looks, !s.style.isNeutral, lut = lutReady && s.bakeLut)
             drawPicture(e.target, key, key, s)
             egl.setPresentationTime(e.target.egl, time)
             if (egl.swap(e.target.egl)) encoded++
@@ -291,11 +317,11 @@ class RenderEngine {
             if (scopeRenderer != null && frames % s.scopeEveryNthFrame.coerceAtLeast(1) == 0L) {
                 // The scope measures what will be recorded, not what the preview LUT makes it look like.
                 scopeRenderer.update(scopeKinds) {
-                    drawCamera(target, ShaderKey(style = !s.style.isNeutral, lut = lutReady && s.bakeLut), s, squareTarget = true)
+                    drawCamera(target, ShaderKey(looks, !s.style.isNeutral, lut = lutReady && s.bakeLut), s, squareTarget = true)
                 }
             }
             drawPicture(
-                target, ShaderKey(!s.style.isNeutral, lutReady, s.hasOverlays, s.bakeLut), ShaderKey(!s.style.isNeutral, lutReady, monitorAfterLut = s.bakeLut), s,
+                target, ShaderKey(looks, !s.style.isNeutral, lutReady, s.hasOverlays, s.bakeLut), ShaderKey(looks, !s.style.isNeutral, lutReady, monitorAfterLut = s.bakeLut), s,
                 zoom = s.magnify,
             )
             for (screen in s.screens) {
@@ -309,7 +335,7 @@ class RenderEngine {
                 GLES30.glViewport(x, y, (r.width * w).toInt(), (r.height * h).toInt())
                 val zooms = screen.kind == MonitorKind.ZOOM
                 drawCamera(
-                    target, ShaderKey(!s.style.isNeutral, lutReady, !zooms, s.bakeLut, dense = !zooms), screenSettings(s, screen.kind),
+                    target, ShaderKey(looks, !s.style.isNeutral, lutReady, !zooms, s.bakeLut, dense = !zooms), screenSettings(s, screen.kind),
                     zoom = if (zooms) s.zoom else s.magnify, footprint = 1 / r.width, aimed = zooms,
                 )
             }
@@ -375,7 +401,8 @@ class RenderEngine {
                 GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
             }
             GLES30.glViewport(x, y, rw, rh)
-            drawCamera(target, k, s, zoom, input = input, w = rw.toFloat(), h = rh.toFloat())
+            // The correction was worked out for the main camera and means nothing to the other one.
+            drawCamera(target, if (input === main) k else k.copy(look = false), s, zoom, input = input, w = rw.toFloat(), h = rh.toFloat())
         }
         draw(large, layout.main, key, 0)
         draw(small, layout.second, plain, if (layout.framed) maxOf(2, minOf(w, h) / 270) else 0)
@@ -393,6 +420,7 @@ class RenderEngine {
         computeUv(input, w / h, target.rotation, zoom, if (key.overlays || squareTarget || target === preview) s.desqueeze else 1f, if (aimed) s.zoomX else 0.5f, if (aimed) 1 - s.zoomY else 0.5f)
         GLES30.glUniformMatrix4fv(program.uniform("uUvMatrix"), 1, false, uvMatrix, 0)
         bindCamera(program, input)
+        if (key.look) look.let { GLES30.glUniform3f(program.uniform("uLook"), it.red, it.blue, it.lift) }
         if (key.style) {
             GLES30.glUniform4f(program.uniform("uStyle"), s.style.tone, s.style.color, s.style.warmth, s.style.intensity)
             GLES30.glUniform2f(program.uniform("uGrain"), s.style.grain * s.style.intensity, (frames % 997).toFloat())

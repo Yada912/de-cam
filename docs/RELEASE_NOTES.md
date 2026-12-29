@@ -1,5 +1,13 @@
 **An early version for testing.** It passes its tests on an emulator and has not been proven on a real phone yet.
 
+## New in 0.2
+
+- **Photo editor**, open after each photo: light, colour, curves, detail, crop, masks and spots. The original is always kept.
+  Videos can be cut, and each piece can have its own look.
+- **360 and panorama** take photos by themselves while you turn. An arrow shows where to go next, and slower turns give more photos.
+- **Automatic mode** reads the scene and sets brightness, colour and shutter.
+- **Clear text**, a switch that makes writing in photos easier to read.
+
 ## Install
 
 1. On your phone, download **de-cam.apk** below. You need Android 8.0 or newer.

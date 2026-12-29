@@ -29,6 +29,7 @@ import io.github.yada912.decam.core.edit.Recipe
 import io.github.yada912.decam.core.edit.Spot
 import io.github.yada912.decam.core.edit.VideoEdit
 import io.github.yada912.decam.core.image.JpegTags
+import io.github.yada912.decam.core.pano.SphereCrop
 import io.github.yada912.decam.core.record.VideoCodec
 import io.github.yada912.decam.core.style.PhotoStyle
 import io.github.yada912.decam.engine.edit.PhotoEditor
@@ -342,6 +343,27 @@ class EditorTest {
             context.contentResolver.delete(saved, null, null)
         }
         Unit
+    }
+
+    /** Without its tags a photo sphere opens as a flat, bent picture. */
+    @Test
+    fun anEditedSphereIsStillASphereUntilItIsCropped() = runBlocking {
+        val tags = JpegTags.sphere(SphereCrop(800, 0, 0, 800, 400))
+        val file = File(context.cacheDir, "sphere.jpg")
+        val out = ByteArrayOutputStream()
+        scene(800, 400).compress(Bitmap.CompressFormat.JPEG, 95, out)
+        file.writeBytes(JpegTags.insert(out.toByteArray(), tags))
+        val saved = ArrayList<Uri>()
+        val editor = PhotoEditor(context)
+        try {
+            editor.open(Uri.fromFile(file))
+            fun saveWith(r: Recipe) = runBlocking { editor.save(r) }.also { saved += it }.let { u -> context.contentResolver.openInputStream(u)!!.use { it.readBytes() } }
+            assertTrue("brighter, and still a sphere", JpegTags.xmp(saveWith(Recipe().with(Dials.EXPOSURE, 0.5f)))!!.contentEquals(tags))
+            assertEquals("a straightened one no longer fits the tags", null, JpegTags.xmp(saveWith(Recipe().with(Dials.ANGLE, 5f))))
+        } finally {
+            editor.close()
+            saved.forEach { context.contentResolver.delete(it, null, null) }
+        }
     }
 
     @Test

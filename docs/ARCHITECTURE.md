@@ -7,6 +7,7 @@ or a scanner never adds a camera stream, which is what keeps weak phones inside 
 CameraEngine ── PRIV stream ──> RenderEngine ──> viewfinder (LUT, peaking, zebra, scopes)
      │                               ├─────────> VideoRecorder ──> MP4 (LUT only if baked in)
      │                               ├─────────> VisionPipeline ──> Detection ──> ProductRepository
+     │                               ├─────────> MeterReader ──> AutoPilot ──> exposure, colour, shadows
      │                               └─────────> FrameTap ──> LongExposure, PanoramaCapture ──> C++ ──> photo
      └── JPEG / RAW / ZSL ring ──> photo
 ```
@@ -35,6 +36,7 @@ drawn from that list, so a new dial needs an entry there and a line in `DevelopS
 | --- | --- |
 | camera | `CameraEngine`: every Camera2 call and callback |
 | GPU | `RenderEngine`: draws viewfinder, encoder and scanner pictures from one frame |
+| panorama | `PanoramaCapture`: keeps each photo as a file and joins it roughly. All are joined again at the end |
 | `decam-vision` | `VisionPipeline`: hands small grey pictures to ML Kit, at most one at a time |
 | `decam-mux` | `VideoRecorder`: encoder output to file |
 | `decam-edit`, `decam-film` | The editor's GPU work for photos and for playing video |

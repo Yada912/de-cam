@@ -4,12 +4,15 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Proven on the emulator
 
-- All 98 unit tests in `core`, and 52 device tests in `engine`.
+- All 110 unit tests in `core`, and all 60 device tests in `engine`.
 - GPU: picture upright, LUT within 2 of 255 of the CPU version, false colour, zebra, peaking, histogram and parade.
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
 - The optimised release build starts, shows the camera, takes photos, records and scans without a crash.
-- Panorama and photo sphere, taken live while the emulated phone was turned. The sphere still has small steps at a few edges.
+- Panorama and photo sphere, taken live while the emulated phone was turned at 30 degrees a second. The sphere took 125 photos, and
+  175 at 25 degrees a second. It closes without doubled objects. Fine patterns can still be soft where two photos meet.
+- Automatic mode: the saved look equals the viewfinder, and the meter reads the untouched picture. Clear text: contrast of
+  faint writing went from 70 to 157 of 255, with no letter read worse and the rest of the picture unchanged.
 - Long exposure (10 s live), light trails, time-lapse, half-speed video and bracketing, each saved to a file.
 - Styles: a saved photo differs from the viewfinder by at most 1 of 255.
 - Both cameras in one video, and swapping them while recording.
@@ -21,13 +24,17 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
   the original file stays byte for byte, and a saved copy opens with its edit. Used by hand from the shutter to the saved copy.
 - Raw editing on a DNG that a test wrote with Android's own `DngCreator`: it shows detail where the JPEG is flat white.
 - Video editor: every kept frame is there at its own time with its own look. Used by hand to cut, change one piece, remove
-  another and save. The release build was made with the editor in it, but only the debug build was used.
+  another and save.
+- All of it together in the optimised 0.2 build: a photo that opened in the editor, a 360 of 126 photos that was made brighter and
+  saved as a 360 again, and a video of 37 seconds recorded, made brighter and saved.
 
 ## Not proven
 
 | What | Why |
 | --- | --- |
 | Manual shutter, ISO, focus, Kelvin | The emulator camera the app uses accepts none of them |
+| Automatic mode in real light: white balance, faces, flash, freezing movement | The emulator has one lit room, no faces, no real flash and no manual exposure |
+| Speed of joining a sphere | Measured on the emulator only |
 | Flat profile on a sensor | No custom tone curve on the emulator |
 | Editing a raw photo from a real sensor | Same reason as DNG below. Only a file made by a test was opened |
 | Editor speed and memory with 12 to 108 megapixels | The emulator's photos are 1.2 megapixels |

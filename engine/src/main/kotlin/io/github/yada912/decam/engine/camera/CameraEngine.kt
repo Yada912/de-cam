@@ -51,12 +51,14 @@ import io.github.yada912.decam.engine.gl.RenderEngine
 import io.github.yada912.decam.engine.vision.NativeFrameStats
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 
@@ -80,6 +82,8 @@ data class Telemetry(
     val aperture: Float?,
     /** Set in manual mode, with the limits that changed what was asked for. */
     val manual: SensorExposure?,
+    /** Automatic exposure and white balance have found their values. */
+    val settled: Boolean = true,
 )
 
 /** The faces in the picture, 0..1 from the top left of the upright view. */
@@ -136,6 +140,14 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
     private var lastTelemetryMs = 0L
     private var manualExposure: SensorExposure? = null
     private val captureLock = Mutex()
+
+    @Volatile
+    private var settled = false
+
+    /** Set while the phone measures a flash, with the time it was asked and whether it has begun. */
+    private var measuring: Measuring? = null
+
+    private class Measuring(val done: CompletableDeferred<Unit>, val askedMs: Long, var begun: Boolean = false)
 
     @Volatile
     var jpegQuality = 95
@@ -421,9 +433,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                         exposureNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0,
                         focused = focused,
                         lensMoving = result.get(CaptureResult.LENS_STATE)?.let { l -> l == CameraMetadata.LENS_STATE_MOVING },
-                        exposureSettled = result.get(CaptureResult.CONTROL_AE_STATE)?.let { ae ->
-                            ae != CameraMetadata.CONTROL_AE_STATE_SEARCHING && ae != CameraMetadata.CONTROL_AE_STATE_PRECAPTURE
-                        },
+                        exposureSettled = isSettled(result),
                     ),
                 )
             }
@@ -432,13 +442,16 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
             if (running is CameraState.Running && running.openToFirstFrameMs == null) {
                 _state.value = running.copy(openToFirstFrameMs = now - openedAtMs)
             }
+            settled = isSettled(result)
+            watchFlash(result, now)
             learnWhiteBalance(result)
             watchFaces(result, now)
             settlePoint(result)
             if (now - lastTelemetryMs >= 100) {
                 lastTelemetryMs = now
                 _telemetry.value = Telemetry(
-                    iso = result.get(CaptureResult.SENSOR_SENSITIVITY),
+                    // Some phones brighten the picture once more after the sensor. Leaving that out made brackets too dark.
+                    iso = result.get(CaptureResult.SENSOR_SENSITIVITY)?.let { it * (result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) ?: 100) / 100 },
                     exposureNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                     frameDurationNs = result.get(CaptureResult.SENSOR_FRAME_DURATION),
                     focusDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
@@ -446,9 +459,43 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
                     exposureHeld = applier?.pointSettled == true,
                     aperture = result.get(CaptureResult.LENS_APERTURE),
                     manual = manualExposure,
+                    settled = settled,
                 )
             }
         }
+    }
+
+    /** A phone that reports nothing cannot be waited for. */
+    private fun isSettled(result: CaptureResult): Boolean {
+        val ae = result.get(CaptureResult.CONTROL_AE_STATE)
+        return ae != CameraMetadata.CONTROL_AE_STATE_SEARCHING && ae != CameraMetadata.CONTROL_AE_STATE_PRECAPTURE &&
+            result.get(CaptureResult.CONTROL_AWB_STATE) != CameraMetadata.CONTROL_AWB_STATE_SEARCHING
+    }
+
+    /**
+     * Lets the phone fire its measuring flash and work out how strong the real one must be. Without this the
+     * photo has the brightness of the room before the flash, so it comes out far too bright or too dark.
+     */
+    private suspend fun measureFlash() {
+        val done = CompletableDeferred<Unit>()
+        handler.post {
+            tolerant {
+                measuring = Measuring(done, SystemClock.elapsedRealtime())
+                val builder = repeatingBuilder()
+                builder.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_START)
+                session?.capture(builder.build(), repeatingCallback, handler)
+            }
+        }
+        withTimeoutOrNull(FLASH_MEASURE_MS) { done.await() }
+        handler.post { measuring = null }
+    }
+
+    private fun watchFlash(result: CaptureResult, nowMs: Long) {
+        val m = measuring ?: return
+        val ae = result.get(CaptureResult.CONTROL_AE_STATE)
+        if (ae == CameraMetadata.CONTROL_AE_STATE_PRECAPTURE) m.begun = true
+        // Fast phones can be done before any frame says that they began.
+        else if ((m.begun || nowMs - m.askedMs > 700) && ae != CameraMetadata.CONTROL_AE_STATE_SEARCHING) m.done.complete(Unit)
     }
 
     private fun focusState(result: CaptureResult): Boolean? = when (result.get(CaptureResult.CONTROL_AF_STATE)) {
@@ -485,6 +532,11 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         val pressedBoot = SystemClock.elapsedRealtimeNanos()
         val pressedMono = System.nanoTime()
         return captureLock.withLock {
+            val now = _controls.value
+            val auto = exposure == null && now.exposure is ExposureControl.Auto
+            // Straight after opening or a quick turn, the phone still looks for brightness and colour.
+            if (auto) withTimeoutOrNull(SETTLE_MS) { while (!settled) delay(20) }
+            if (auto && caps?.hasFlash == true && (now.flash == FlashControl.ON || now.flash == FlashControl.AUTO)) measureFlash()
             val done = CompletableDeferred<Photo>()
             val wanted = _controls.value.let { if (exposure == null) it else it.copy(exposure = exposure) }
             val sensor = applier?.manual(wanted, still = true)
@@ -680,6 +732,8 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
         releaseStreams()
         plan = null
         _telemetry.value = null
+        settled = false
+        measuring = null
         forgetFaces()
     }
 
@@ -723,5 +777,7 @@ class CameraEngine(private val context: Context, private val render: RenderEngin
 
     private companion object {
         const val CAPTURE_TIMEOUT_MS = 6_000L
+        const val SETTLE_MS = 500L
+        const val FLASH_MEASURE_MS = 2_500L
     }
 }

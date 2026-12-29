@@ -57,7 +57,7 @@ Phone sensors stop at a fraction of a second to about 30 s. Adding frames has no
 progress, and can be stopped early. The cost is small gaps between frames, which the app shows as a share.
 
 ## D14 One stitcher for sweeps and spheres
-Every frame lands on one equirectangular canvas. The gyroscope aims, the picture corrects.
+Every frame lands on one equirectangular canvas. The gyroscope aims, the picture corrects. D27 changed when that happens.
 
 ## D15 The lens is measured, not believed
 The emulator reports a lens about half as long as the real one, which doubled every edge. The first
@@ -91,6 +91,40 @@ repository, and the download has its own app id, `io.github.yada912.decam.previe
 key, so only the project's own release page can be trusted. A private key belongs to `io.github.yada912.decam`,
 before the app goes to a store. The two can be installed side by side.
 
+## D22 Photos may use slow frame rates
+The camera's own exposure cannot be longer than one frame. At a fixed 30 frames a second a dim room came out
+dark, so the photo modes now allow down to 10. The viewfinder gets slower in the dark. Video keeps its fixed rate.
+
+## D23 The automatic mode corrects the phone, it does not replace it
+`AutoPilot` looks at the finished picture and moves the phone's own exposure in thirds of a stop. It needs no manual
+control, which many phones lack, and leaves a phone alone that already does well. The cost is one read of a 96 by 128
+picture four times a second, through a buffer the GPU fills on its own time. There is no new camera stream.
+
+## D24 The last bit of colour and shadow is done in the shader
+The phone's white balance stops short of neutral in mixed light. The automatic mode finishes at most 14% of red and
+blue, and only when greys all over the picture agree. A plain surface that fills the view proves nothing, so it keeps its colour. The saved photo uses the same maths as the viewfinder. Nothing
+is corrected when the flash fires, because the viewfinder has not seen that light.
+
+## D25 Clear text only touches writing
+ML Kit already finds text for the scanner, so there is no new library. Only the blocks it finds are changed: local
+contrast and sharpness, no invented letters. A model that redraws text could turn a 3 into an 8.
+
+## D26 The guide follows the person
+The old sphere had about 25 dots, and each wanted the phone held still. Now a photo is taken every 7 to 14% of the view
+while the phone turns, so speed sets the number: about 110 to 280 for a sphere with common lenses. A frame that
+would be smeared is refused, and the app asks for a slower turn. The gyroscope picks frames before they are copied.
+
+## D27 Panoramas are joined twice
+While turning, photos land on a small canvas for the map and wait as JPEG files in the app's cache. At the end every
+photo is compared with up to seven neighbours, all directions, the lens and the brightness are solved together, and
+the picture is drawn at full size. One by one, small errors added up and the circle did not close: in the simulated sphere
+the average error fell from 9.5 to 0.6 of 255. The cost is roughly 100 MB of storage until the picture is saved, and
+a wait at the end: 13 seconds for 125 photos on the emulator.
+
+## D28 The delay between picture and gyroscope is measured
+Frames can carry a time that is a little late, which moves every photo of a turning phone. Two frames of the same
+steady turn are late by the same angle, so they give the lens. The first frame, taken at rest, then gives the delay.
+
 ## D30 One program for the preview and the saved file
 The editor has a single GPU program. It draws the screen, each tile of a saved photo, and each frame of a video,
 so what you see is what is saved. Light is worked out before the picture is made ready for a screen, and colour
@@ -99,7 +133,8 @@ after it. The cost is a second shader beside the viewfinder's, built only when t
 ## D31 An edit is a list of numbers
 The photo or video is never changed. An edit is kept in the app's own folder, and saving writes a new file.
 Opening a saved copy goes on from the original, so nothing is ever compressed twice. The cost is that an edit
-is lost when the app is removed, though the saved copies stay.
+is lost when the app is removed, though the saved copies stay. A saved sphere keeps its 360 tags only while its shape
+is untouched, because they say where each pixel belongs.
 
 ## D32 ISO and shutter are changed as light, and the app says so
 Both decided how much light was recorded, and that cannot be done again. The dials show the ISO and shutter that

@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as Extent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,8 +89,8 @@ import io.github.yada912.decam.core.capability.Feature
 import io.github.yada912.decam.core.config.HudConfigCodec
 import io.github.yada912.decam.core.frame.FrameGeometry
 import io.github.yada912.decam.core.frame.FrameRect
-import io.github.yada912.decam.core.pano.Orientation
 import io.github.yada912.decam.core.pano.PanoramaKind
+import io.github.yada912.decam.core.pano.Projection
 import io.github.yada912.decam.core.product.LookupResult
 import io.github.yada912.decam.core.record.StorageEstimator
 import io.github.yada912.decam.core.scan.Detection
@@ -261,30 +262,39 @@ private fun BoxScope.SmallScreens(model: CameraModel) {
     }
 }
 
-/** The level, and the dots of a photo sphere. Both follow the gyroscope. */
+/** The level, and the way through a panorama. Both follow the gyroscope. */
 @Composable
 private fun BoxScope.Aids(model: CameraModel) {
     val hud = LocalHud.current
     val panorama by model.system.panorama.collectAsStateWithLifecycle()
-    val state = panorama
-    val dots = state != null && state.kind == PanoramaKind.SPHERE && !state.finishing
-    if (!dots && !(model.pro && model.levelOn)) return
+    val state = panorama?.takeIf { !it.finishing }
+    if (state == null && !(model.pro && model.levelOn)) return
     val motion by model.system.motion.view.collectAsStateWithLifecycle()
     val (quat, view) = motion ?: return
     Canvas(Modifier.matchParentSize()) {
         val lens = state?.lens
-        if (dots && lens != null) {
-            state.targets.forEach { t ->
-                val (x, y) = Orientation.project(quat, lens, t.yaw + state.heading, t.pitch) ?: return@forEach
-                if (x in -0.1f..1.1f && y in -0.1f..1.1f) {
-                    val at = Offset(x * size.width, y * size.height)
-                    if (t.done) drawCircle(hud.text.copy(alpha = 0.35f), 6.dp.toPx(), at) else {
-                        drawCircle(hud.background.copy(alpha = 0.4f), 15.dp.toPx(), at)
-                        drawCircle(hud.accent, 15.dp.toPx(), at, style = Stroke(3.dp.toPx()))
-                    }
-                }
+        if (state != null && lens != null) {
+            val p = Projection(quat, lens)
+            // What is not in the picture yet. The dots go as the photos are taken.
+            for (i in state.open.indices step 3) p.screen(state.open, i, 0.02f) { x, y ->
+                val at = Offset(x * size.width, y * size.height)
+                drawCircle(hud.background.copy(alpha = 0.45f), 5.dp.toPx(), at)
+                drawCircle(hud.text.copy(alpha = 0.85f), 2.5.dp.toPx(), at)
             }
             drawCircle(hud.text, 22.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+            val next = state.next
+            if (next == null) {
+                if (state.kind == PanoramaKind.SWEEP) for (side in listOf(-1f, 1f)) drawArrow(side, 0f, 2, hud)
+            } else {
+                val (degrees, right, up) = p.way(next)
+                p.screen(next, 0) { x, y ->
+                    val at = Offset(x * size.width, y * size.height)
+                    drawLine(hud.accent.copy(alpha = 0.6f), center, at, 2.dp.toPx())
+                    drawCircle(hud.accent, 14.dp.toPx(), at, style = Stroke(3.dp.toPx()))
+                }
+                // The further to go, the more of it.
+                if (degrees > 4) drawArrow(right, -up, if (degrees > 45) 3 else if (degrees > 18) 2 else 1, hud)
+            }
         } else {
             // The nearest quarter turn, so that it also works with the phone on its side.
             val off = (view.roll - Math.round(view.roll / 90) * 90).toFloat()
@@ -294,6 +304,19 @@ private fun BoxScope.Aids(model: CameraModel) {
             drawLine(hud.text.copy(alpha = 0.4f), center - Offset(half * 1.5f, 0f), center - Offset(half * 1.1f, 0f), 2.dp.toPx())
             drawLine(hud.text.copy(alpha = 0.4f), center + Offset(half * 1.1f, 0f), center + Offset(half * 1.5f, 0f), 2.dp.toPx())
             rotate(-off) { drawLine(color, center - Offset(half, 0f), center + Offset(half, 0f), 2.dp.toPx()) }
+        }
+    }
+}
+
+/** Chevrons from the middle outwards. [x] and [y] are a unit vector on the screen. */
+private fun DrawScope.drawArrow(x: Float, y: Float, count: Int, hud: Hud) {
+    val arm = 13.dp.toPx()
+    for (i in 0 until count) {
+        val tip = center + Offset(x, y) * (52.dp + 18.dp * i).toPx()
+        for (side in listOf(-1f, 1f)) {
+            val end = tip + Offset(-x - side * y, -y + side * x) * (arm * 0.75f)
+            drawLine(hud.background.copy(alpha = 0.6f), tip, end, 8.dp.toPx(), StrokeCap.Round)
+            drawLine(hud.accent, tip, end, 4.dp.toPx(), StrokeCap.Round)
         }
     }
 }
@@ -340,10 +363,13 @@ private fun SnapTopBar(model: CameraModel, openSettings: () -> Unit) {
     val features by model.system.features.collectAsStateWithLifecycle()
     val recording by model.system.recording.collectAsStateWithLifecycle()
     val room by roomLeft(model)
+    val auto by model.system.auto.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val sound = model.tab == Tab.AUDIO
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { hud.config.layout.snapPills.filter { !sound || it == "timer" }.forEach { name ->
             when (name) {
+                "auto" -> Pill(if (model.autoOn) auto?.scene?.label ?: "Auto" else "Auto off", { model.toggle("auto") }, icon = "auto", active = model.autoOn, description = "Automatic mode")
+                "clear_text" -> if (model.tab == Tab.PHOTO || model.tab == Tab.SCAN) Pill("Clear text", { model.toggle("clear_text") }, icon = "clear_text", active = hud.config.capture.clearText)
                 "flash" -> Pill(
                     controls.flash.name.lowercase().replaceFirstChar(Char::uppercase),
                     {

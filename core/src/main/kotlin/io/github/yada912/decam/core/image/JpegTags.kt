@@ -5,17 +5,22 @@ import io.github.yada912.decam.core.pano.SphereCrop
 /** Reads and writes the metadata blocks at the front of a JPEG without touching the picture. */
 object JpegTags {
     private val EXIF = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1)
-    private const val XMP = "http://ns.adobe.com/xap/1.0/\u0000"
+    private val XMP = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.ISO_8859_1)
 
     /** The Exif block of [jpeg] including its marker, or null. */
-    fun exif(jpeg: ByteArray): ByteArray? {
+    fun exif(jpeg: ByteArray) = block(jpeg, EXIF)
+
+    /** The XMP block of [jpeg] including its marker, or null. Photo spheres keep their shape there. */
+    fun xmp(jpeg: ByteArray) = block(jpeg, XMP)
+
+    private fun block(jpeg: ByteArray, name: ByteArray): ByteArray? {
         var i = 2
         while (i + 4 <= jpeg.size && jpeg[i] == 0xFF.toByte()) {
             val marker = jpeg[i + 1].toInt() and 0xFF
             if (marker == 0xDA) return null
             val length = u16(jpeg, i + 2)
             if (length < 2 || i + 2 + length > jpeg.size) return null
-            if (marker == 0xE1 && length >= 8 && EXIF.indices.all { jpeg[i + 4 + it] == EXIF[it] }) return jpeg.copyOfRange(i, i + 2 + length)
+            if (marker == 0xE1 && length >= name.size + 2 && name.indices.all { jpeg[i + 4 + it] == name[it] }) return jpeg.copyOfRange(i, i + 2 + length)
             i += 2 + length
         }
         return null
@@ -81,10 +86,10 @@ object JpegTags {
             "CroppedAreaLeftPixels" to crop.left, "CroppedAreaTopPixels" to crop.top,
             "CroppedAreaImageWidthPixels" to crop.width, "CroppedAreaImageHeightPixels" to crop.height,
         ).joinToString(" ") { (k, v) -> "GPano:$k=\"$v\"" }
-        val packet = XMP + "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+        val packet = "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
             "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" " +
             "xmlns:GPano=\"http://ns.google.com/photos/1.0/panorama/\" $tags/></rdf:RDF></x:xmpmeta><?xpacket end=\"r\"?>"
-        val body = packet.toByteArray(Charsets.UTF_8)
+        val body = XMP + packet.toByteArray(Charsets.UTF_8)
         val length = body.size + 2
         return byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (length shr 8).toByte(), length.toByte()) + body
     }

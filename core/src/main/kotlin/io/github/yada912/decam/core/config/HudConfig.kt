@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 /** Same shape and rules as card-scanner's ui_config.json, so one theme block works in both apps. */
 @Serializable
 data class HudConfig(
-    val version: String = "1.0",
+    val version: String = HudConfigCodec.VERSION,
     val theme: ThemeConfig = ThemeConfig(),
     val typography: TypographyConfig = TypographyConfig(),
     val geometry: GeometryConfig = GeometryConfig(),
@@ -27,6 +27,7 @@ data class HudConfig(
     val dual: DualConfig = DualConfig(),
     val storage: StorageConfig = StorageConfig(),
     val focus: FocusConfig = FocusConfig(),
+    val auto: AutoConfig = AutoConfig(),
     val behavior: BehaviorConfig = BehaviorConfig(),
 )
 
@@ -67,9 +68,9 @@ data class GeometryConfig(
 data class LayoutConfig(
     val topDensity: String = "balanced",
     val bottomDensity: String = "balanced",
-    val snapPills: List<String> = listOf("flash", "style", "aspect", "ev", "timer", "audio", "storage"),
+    val snapPills: List<String> = listOf("auto", "flash", "clear_text", "style", "aspect", "ev", "timer", "audio", "storage"),
     val proPills: List<String> = DEFAULT_PRO_PILLS,
-    val proDeck: List<String> = listOf("screens", "lut", "focus", "peaking", "zebra", "clipping", "focus_map", "false_color", "level", "guides", "bracket", "timer", "audio"),
+    val proDeck: List<String> = listOf("auto", "screens", "lut", "focus", "peaking", "zebra", "clipping", "focus_map", "false_color", "level", "guides", "bracket", "timer", "clear_text", "audio"),
     /** The modes in the strip under the shutter, in order. */
     val modes: List<String> = HudConfigCodec.MODES.toList(),
     val leftHanded: Boolean = false,
@@ -124,6 +125,16 @@ data class CaptureConfig(
     val slowSpeed: Float = 0.5f,
     val sweepDegrees: Int = 180,
     val panoramaSize: String = "auto",
+    /** Makes writing in photos easier to read. */
+    val clearText: Boolean = false,
+)
+
+@Serializable
+data class AutoConfig(
+    /** In Snap the camera reads the scene and sets itself up. */
+    val enabled: Boolean = true,
+    /** Pro stays a plain camera unless this is on. Anything set by hand stays as it was set. */
+    val inPro: Boolean = false,
 )
 
 @Serializable
@@ -158,10 +169,11 @@ data class ConfigValidation(val config: HudConfig?, val errors: List<String>, va
 }
 
 object HudConfigCodec {
+    const val VERSION = "1.1"
     val PILLS = setOf(
-        "flash", "aspect", "live", "ev", "fps", "shutter", "lens", "iso", "wb", "codec", "storage", "battery", "audio", "style", "timer",
+        "flash", "aspect", "live", "ev", "fps", "shutter", "lens", "iso", "wb", "codec", "storage", "battery", "audio", "style", "timer", "auto", "clear_text",
     )
-    val DECK = setOf("lut", "focus", "wb", "peaking", "zebra", "false_color", "clipping", "focus_map", "screens", "level", "crosshair", "bracket", "timer", "guides", "grid", "audio", "style")
+    val DECK = setOf("lut", "focus", "wb", "peaking", "zebra", "false_color", "clipping", "focus_map", "screens", "level", "crosshair", "bracket", "timer", "guides", "grid", "audio", "style", "auto", "clear_text")
     val MODES = linkedSetOf("photo", "video", "scan", "audio", "dual", "pano", "sphere", "long", "lapse", "slomo")
     val ASPECTS = linkedMapOf("4:3" to null, "3:2" to 1.5f, "16:9" to 16f / 9, "1:1" to 1f)
     val DENSITIES = setOf("ultra-clean", "balanced", "full-telemetry")
@@ -179,8 +191,14 @@ object HudConfigCodec {
         val config = runCatching { json.decodeFromString<HudConfig>(raw) }.getOrElse {
             return ConfigValidation(null, listOf("JSON error: ${it.message?.lineSequence()?.first() ?: "invalid"}"), emptyList())
         }
-        return validate(config)
+        return validate(upgrade(config))
     }
+
+    /** A saved file lists its buttons, so ones that came later have to be added once. */
+    private fun upgrade(c: HudConfig) = if (c.version != "1.0") c else c.copy(
+        version = VERSION,
+        layout = c.layout.copy(snapPills = listOf("auto", "clear_text") + c.layout.snapPills, proDeck = listOf("auto", "clear_text") + c.layout.proDeck),
+    )
 
     /** All problems at once, so a hand-edited file does not have to be fixed one line at a time. */
     fun validate(config: HudConfig): ConfigValidation {

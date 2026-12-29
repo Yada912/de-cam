@@ -12,6 +12,7 @@ import io.github.yada912.decam.core.edit.PixelRect
 import io.github.yada912.decam.core.edit.Recipe
 import io.github.yada912.decam.core.edit.Shot
 import io.github.yada912.decam.core.edit.Spot
+import io.github.yada912.decam.core.edit.Tool
 import io.github.yada912.decam.core.image.JpegTags
 import io.github.yada912.decam.engine.capture.PhotoProcessor
 import io.github.yada912.decam.engine.record.MediaStoreOutput
@@ -323,9 +324,12 @@ class PhotoEditor(context: Context) {
     suspend fun save(recipe: Recipe, lut: CubeLut? = null, quality: Int = 95, progress: (Float) -> Unit = {}): Uri = withContext(Dispatchers.Default) {
         try {
             val bitmap = render(recipe, lut, progress)
-            val exif = context.contentResolver.openInputStream(origin)?.use { it.readBytes() }?.let(JpegTags::exif)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright)
+            val before = context.contentResolver.openInputStream(origin)?.use { it.readBytes() }
+            // The tags of a photo sphere say where each pixel belongs, which is only true while nothing was moved.
+            val sphere = if (!recipe.touches(Tool.CROP)) before?.let(JpegTags::xmp)?.takeIf { String(it).contains("GPano:") } else null
+            val exif = before?.let(JpegTags::exif)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright)
             val file = try {
-                PhotoProcessor.encode(bitmap, quality, exif)
+                PhotoProcessor.encode(bitmap, quality, exif, sphere)
             } finally {
                 bitmap.recycle()
             }
