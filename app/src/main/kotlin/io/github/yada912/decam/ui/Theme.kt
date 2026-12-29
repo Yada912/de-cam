@@ -30,6 +30,9 @@ class Hud(val config: HudConfig) {
     val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
     val warning = color(config.theme.warning)
 
+    /** Red, green and blue mean the colour itself in curves and histograms, so a theme does not change them. */
+    val channels = listOf(Color(0xFFFF5A52), Color(0xFF3DDC84), Color(0xFF4D9BFF))
+
     val radius: Dp = config.geometry.cornerRadiusDp.dp
     val line: Dp = config.geometry.outlineWidthDp.dp
     val pad: Dp = config.geometry.controlPaddingDp.dp

@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released
+
+- An editor for photos. It opens after each photo and has everything from exposure and curves to masks and spot
+  removal. The original is always kept.
+- Raw photos can be edited from the sensor data.
+- Videos can be cut, and each piece can have its own look.
+
 ## 0.1 (27 December 2026)
 
 First public version. Tested on an emulator only.

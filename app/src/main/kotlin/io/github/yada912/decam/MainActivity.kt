@@ -2,6 +2,7 @@ package io.github.yada912.decam
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.view.OrientationEventListener
 import android.view.WindowManager
@@ -14,10 +15,12 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yada912.decam.ui.CameraScreen
 import io.github.yada912.decam.ui.DeCamTheme
+import io.github.yada912.decam.ui.EditorScreen
 
 class MainActivity : ComponentActivity() {
     private val model: CameraModel by viewModels()
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { model.start() }
+    private val editor: EditorModel by viewModels()
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (editor.uri == null) model.start() }
     private lateinit var tilt: OrientationEventListener
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,8 +35,22 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && !granted(Manifest.permission.CAMERA)) askPermissions()
         setContent {
             val config by model.config.config.collectAsStateWithLifecycle()
-            DeCamTheme(config) { CameraScreen(model, ::askPermissions) }
+            DeCamTheme(config) {
+                if (editor.uri != null) EditorScreen(editor, ::leaveEditor) else CameraScreen(model, ::askPermissions, ::edit)
+            }
         }
+    }
+
+    /** The camera and the editor take turns, because together they need more memory than a small phone has. */
+    private fun edit(uri: Uri) {
+        model.stop()
+        editor.open(uri)
+    }
+
+    private fun leaveEditor() {
+        editor.result?.let(model::edited)
+        editor.close()
+        model.start()
     }
 
     /** The microphone is asked for together with the camera, but video still records without it. */
@@ -44,11 +61,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         tilt.enable()
-        model.start()
+        if (editor.uri == null) model.start()
     }
 
     override fun onStop() {
         tilt.disable()
+        editor.keep()
         model.stop()
         super.onStop()
     }

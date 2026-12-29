@@ -63,7 +63,8 @@ internal object Shaders {
         }
     """
 
-    private const val LUT = """
+    /** Shared with the editor, so a LUT looks the same in both. */
+    const val LUT = """
         uniform sampler3D uLut;
         uniform float uLutSize;
         uniform vec3 uLutMin;
