@@ -1,6 +1,6 @@
 # User guide
 
-For the version after 0.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
+For version 0.2. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
 
 ## Install
 
@@ -51,6 +51,43 @@ off until you tap it. It cannot bring back letters that are too blurred to read.
 | Long | Choose a time or type one, such as `45s`, `2m` or `1h 30m`, up to 12 hours. Use a tripod. "Trails" keeps lights as lines and "Night" gathers more light |
 | Lapse | A time-lapse, 5 to 900 times faster. Settings has every speed in between |
 | Slo-mo | Half speed, from 60 frames a second |
+
+## Editing
+
+The editor opens after each photo. Settings, "Photos" switches that off. The small picture beside the shutter
+opens the last photo or video at any time, and "More", "Open another" opens any other.
+
+| You do | It does |
+| --- | --- |
+| Drag sideways on the picture | Turns the chosen dial, finer than its slider |
+| Tap a number | Lets you type it, such as `1600` for ISO, `1/250` for shutter or `5200` for Kelvin |
+| Double-tap a name | Puts that dial back |
+| Pinch, or double-tap the picture | Zooms, up to single pixels |
+| Hold the picture | Shows it without your changes |
+
+| Tool | What is in it |
+| --- | --- |
+| Camera | ISO, shutter, temperature, tint and lens corrections, and the switch to sensor data |
+| Light | Exposure, contrast, highlights, shadows, whites and blacks |
+| Curve | One curve for everything and one each for red, green and blue |
+| Colour, Mixer, Grading | All colours, eight single colours, and tints for dark, middle and bright parts |
+| Detail | Texture, clarity, dehaze, sharpening and noise reduction |
+| Effects | Vignette and grain |
+| Style | The camera's looks, your own looks, and LUT files |
+| Crop | Shape, turn, mirror, straighten and perspective |
+| Masks | Up to four areas with their own changes: a gradient, a circle, or painted with a finger |
+| Spots | Covers up to twelve specks |
+
+**ISO and shutter** change the brightness as they would have when you took the photo. They cannot undo blur, or bring
+back light that was never recorded. A photo taken in Pro on a phone with raw support also keeps the sensor data,
+which holds more. Choose "Sensor data (raw)" to start from it.
+
+**Save** always makes a copy. The original stays as it is, and your changes are there when you open it again.
+A 360 photo can still be looked around in after editing, unless you crop, turn or straighten it.
+"Copy look" puts the same look on another photo or video.
+
+**Video** has the same tools apart from clarity, crop, masks and spots. "Cut" splits it at the line. Each piece has its own
+look and can be removed or brought back. Drag a cut to move it.
 
 ## Pro monitoring
 

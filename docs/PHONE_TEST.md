@@ -19,3 +19,4 @@ About ten minutes. The first step matters most, because it decides what Pro can 
 15. Press and hold on something near, wait for "Focus locked", then move the phone. Focus and brightness should not change.
 16. Auto: photograph a person before a window, a lamp-lit room and a white page, each with Auto on and off. Which looks closer to what you saw?
 17. Clear text: photograph a receipt with it on and off.
+18. Editor: take a photo, change a few dials, zoom in and save. Is it smooth, and how long does saving take? Then cut a short video.

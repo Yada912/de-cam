@@ -233,7 +233,8 @@ class AutoModeTest {
             s.camera.setControls { it.copy(flash = FlashControl.OFF, exposure = ExposureControl.Auto(locked = false), whiteBalance = WhiteBalanceControl.Auto) }
             s.autoMode = false
             withTimeout(3_000) { s.auto.first { it == null } }
-            assertEquals(0, s.camera.controls.value.autoEvSteps)
+            // The camera thread takes the change over a moment later.
+            withTimeout(3_000) { s.camera.controls.first { it.autoEvSteps == 0 } }
             assertTrue(s.render.look.changesNothing)
         } finally {
             s.release()

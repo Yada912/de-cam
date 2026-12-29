@@ -18,6 +18,18 @@ A second camera (`PartnerCamera`) adds its own stream, and the GPU draws both in
 Sound takes its own way: `AudioCapture` ──> `SoundChain` ──> `VideoRecorder` or `SoundRecorder`.
 Faces come with the camera's results, so `FaceFollower` needs no picture at all.
 
+## Editor
+
+```
+JPEG or DNG ──> Developer (one shader) ──> screen, histogram, tiles ──> new JPEG
+video ──> decoder ──> Developer ──> encoder ──> Mp4Muxer ──> new MP4
+                      sound ───────────────────────┘
+```
+
+`Recipe` in `core` holds every change as numbers, and `Dials.ALL` lists every number there is. The editor's pages are
+drawn from that list, so a new dial needs an entry there and a line in `DevelopShader`. `PhotoEditor` and
+`VideoEditor` are the two entry points. They need no camera, and nothing of them exists while the editor is closed.
+
 ## Threads
 
 | Thread | Work |
@@ -27,6 +39,8 @@ Faces come with the camera's results, so `FaceFollower` needs no picture at all.
 | panorama | `PanoramaCapture`: keeps each photo as a file and joins it roughly. All are joined again at the end |
 | `decam-vision` | `VisionPipeline`: hands small grey pictures to ML Kit, at most one at a time |
 | `decam-mux` | `VideoRecorder`: encoder output to file |
+| `decam-edit`, `decam-film` | The editor's GPU work for photos and for playing video |
+| `decam-export` | Writing an edited video |
 | `decam-audio` | `AudioCapture`: microphone, gain, meters |
 
 The scanner is asked before each frame whether it is free. If not, that frame is never drawn for it.
@@ -38,4 +52,6 @@ So scanning may be late, but it cannot slow the viewfinder.
 - Check a capability before setting a key. `ControlApplier` skips what a lens does not list, because some phones reject the whole request.
 - Every missing feature carries a reason from `FeatureResolver`. The UI shows that reason and hides nothing.
 - `core` has no Android imports.
+- The editor never writes to a photo or video that exists. It only makes new files.
+- The preview and the saved file go through the same shader. A shortcut in one of them would make them differ.
 - A take is finished before the camera closes, whatever ended it: user, heat, storage, battery or a phone call.

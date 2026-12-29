@@ -109,8 +109,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CameraScreen(model: CameraModel, askPermissions: () -> Unit) {
+fun CameraScreen(model: CameraModel, askPermissions: () -> Unit, edit: (Uri) -> Unit) {
     val hud = LocalHud.current
+    LaunchedEffect(model.fresh) {
+        model.fresh?.let {
+            model.fresh = null
+            if (!model.busy) edit(it)
+        }
+    }
     var settings by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<Detection?>(null) }
     BackHandler(settings || opened != null || model.panel != null) {
@@ -135,7 +141,7 @@ fun CameraScreen(model: CameraModel, askPermissions: () -> Unit) {
                     ScanPill(model) { opened = it }
                 }
                 if (model.tab == Tab.AUDIO) SoundScreen(model, Modifier.weight(1f).padding(vertical = 8.dp))
-                BottomBar(model, Modifier.onGloballyPositioned { bottom = it.boundsInRoot().top })
+                BottomBar(model, edit, Modifier.onGloballyPositioned { bottom = it.boundsInRoot().top })
             }
         }
         Status(model, askPermissions, Modifier.align(Alignment.Center))
@@ -391,7 +397,7 @@ private fun SnapTopBar(model: CameraModel, openSettings: () -> Unit) {
 }
 
 @Composable
-private fun BottomBar(model: CameraModel, modifier: Modifier) {
+private fun BottomBar(model: CameraModel, edit: (Uri) -> Unit, modifier: Modifier) {
     val hud = LocalHud.current
     val lens by model.system.lens.collectAsStateWithLifecycle()
     val recording by model.system.recording.collectAsStateWithLifecycle()
@@ -412,7 +418,7 @@ private fun BottomBar(model: CameraModel, modifier: Modifier) {
             lenses.forEach { Pill(it.label, { model.select(it) }, active = it == lens) }
         }
         val controls = listOf<@Composable () -> Unit>(
-            { Thumbnail(model.lastSaved) },
+            { Thumbnail(model.lastSaved) { if (!model.busy) edit(it) } },
             { Shutter(model, working) },
             { if (model.tab == Tab.AUDIO) Spacer(Modifier.size(50.dp)) else Pill(null, model::flip, icon = "flip", description = "Switch camera") },
         )
@@ -475,7 +481,7 @@ private fun Shutter(model: CameraModel, recording: Boolean) {
 }
 
 @Composable
-private fun Thumbnail(uri: Uri?) {
+private fun Thumbnail(uri: Uri?, edit: (Uri) -> Unit) {
     val hud = LocalHud.current
     val context = LocalContext.current
     val picture by produceState<ImageBitmap?>(null, uri) {
@@ -484,8 +490,10 @@ private fun Thumbnail(uri: Uri?) {
         }
     }
     Box(
-        Modifier.size(50.dp).panel().clickable(enabled = uri != null, onClickLabel = "Open the last capture") {
-            context.open(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        Modifier.size(50.dp).panel().clickable(enabled = uri != null, onClickLabel = "Edit the last capture") {
+            // Sound has nothing to edit here.
+            val type = uri?.let(context.contentResolver::getType).orEmpty()
+            if (uri != null && !type.startsWith("audio/")) edit(uri) else context.open(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         },
         Alignment.Center,
     ) {

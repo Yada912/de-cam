@@ -1,6 +1,6 @@
 # de-cam
 
-**Version 0.1.** An Android camera with two faces: a quick everyday camera, and a cinema camera with
+**Version 0.2.** An Android camera with two faces: a quick everyday camera, and a cinema camera with
 manual control and monitoring. A scanner for codes, products and text runs behind both.
 
 > **Early version.** It passes its tests on an emulator and has **not been proven on a real phone yet**.
@@ -16,6 +16,9 @@ More pictures: [Pro](docs/images/screens-pro.jpg), [settings](docs/images/screen
 - **Ten modes:** photo, video, scan, audio, both cameras at once, panorama, 360 photo sphere, long
   exposure up to 12 hours, time-lapse and slow motion.
 - **Automatic mode:** reads the scene and sets brightness, colour and shutter. A switch makes writing in photos clearer.
+- **Editor:** opens after each photo, with light, colour, curves, detail, crop, masks and spot removal. The original is
+  always kept. Videos can be cut, and each piece can have its own look.
+- **360 and panorama:** an arrow shows where to turn, and photos are taken by themselves.
 - **Focus:** automatic, on a face that it follows, on a point you tap or lock, or by hand.
 - **Snap:** photo styles on a grid pad, crop shapes, brightness and a self-timer.
 - **Pro:** shutter, ISO, focus and white balance by hand, LUTs, bracketing, and small live screens for

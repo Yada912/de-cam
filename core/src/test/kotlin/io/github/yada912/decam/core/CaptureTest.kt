@@ -214,6 +214,9 @@ class CaptureTest {
         val withLink = exif.copyOf().also { it[it.size - 1] = 40 }
         assertArrayEquals(exif, JpegTags.withoutThumbnail(withLink))
         assertNull(JpegTags.exif(picture))
+        assertNull(JpegTags.xmp(turned))
+        val ball = JpegTags.sphere(SphereCrop(4096, 0, 0, 4096, 2048))
+        assertArrayEquals(ball, JpegTags.xmp(JpegTags.insert(picture, exif, ball)))
         val sphere = JpegTags.insert(picture, JpegTags.sphere(SphereCrop(4096, 0, 0, 4096, 2048)))
         val text = String(sphere, Charsets.ISO_8859_1)
         assertTrue("GPano:FullPanoWidthPixels=\"4096\"" in text && "equirectangular" in text)

@@ -1,6 +1,6 @@
 # Guide for AI agents
 
-de-cam is an Android camera, version 0.1. Its aim is to do a great deal while staying light and fast,
+de-cam is an Android camera, version 0.2. Its aim is to do a great deal while staying light and fast,
 also on cheap phones. This file is all you need to start. `CLAUDE.md` points here.
 
 ## Know the project
@@ -78,7 +78,7 @@ One test class: add `-Pandroid.testInstrumentationRunnerArguments.class=io.githu
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and add the version to `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
 2. Install `./gradlew :app:assemblePreview` on an emulator or phone and use it. This is the exact build people download.
-3. Push `main`, then a tag with the same version, such as `v0.2`. `.github/workflows/release.yml` builds and publishes it.
+3. Push `main`, then a tag with the same version, such as `v0.3`. `.github/workflows/release.yml` builds and publishes it.
 4. Download the published file and install it over the last version.
 
 ## Good next tasks

@@ -160,6 +160,8 @@ data class BehaviorConfig(
     val productLookup: Boolean = true,
     val mainsHz: Int = 50,
     val animationMs: Int = 120,
+    /** Opens the editor as soon as a photo is saved. */
+    val editAfterPhoto: Boolean = true,
 )
 
 data class ConfigValidation(val config: HudConfig?, val errors: List<String>, val warnings: List<String>) {

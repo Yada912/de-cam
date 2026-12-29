@@ -124,3 +124,32 @@ a wait at the end: 13 seconds for 125 photos on the emulator.
 ## D28 The delay between picture and gyroscope is measured
 Frames can carry a time that is a little late, which moves every photo of a turning phone. Two frames of the same
 steady turn are late by the same angle, so they give the lens. The first frame, taken at rest, then gives the delay.
+
+## D30 One program for the preview and the saved file
+The editor has a single GPU program. It draws the screen, each tile of a saved photo, and each frame of a video,
+so what you see is what is saved. Light is worked out before the picture is made ready for a screen, and colour
+after it. The cost is a second shader beside the viewfinder's, built only when the editor opens.
+
+## D31 An edit is a list of numbers
+The photo or video is never changed. An edit is kept in the app's own folder, and saving writes a new file.
+Opening a saved copy goes on from the original, so nothing is ever compressed twice. The cost is that an edit
+is lost when the app is removed, though the saved copies stay. A saved sphere keeps its 360 tags only while its shape
+is untouched, because they say where each pixel belongs.
+
+## D32 ISO and shutter are changed as light, and the app says so
+Both decided how much light was recorded, and that cannot be done again. The dials show the ISO and shutter that
+would have given the new brightness. The raw file from Pro has more room for this than the JPEG. Blur, and light
+that never reached the sensor, stay lost, and the editor says that beside the dials.
+
+## D33 Our own reader for raw files
+Android's own decoder gives finished 8-bit pictures, which throws away what raw is for, and a full raw library
+would add megabytes. The reader takes the uncompressed DNG files that Android's `DngCreator` writes, and nothing
+else. Compressed raw files from other cameras are refused with a reason.
+
+## D34 The camera and the editor take turns
+The camera closes while the editor is open. Both together need more memory than a cheap phone can spare.
+Coming back costs one camera start.
+
+## D35 Video gets looks and cuts, nothing more
+Each piece of a video has its own look and can be left out. Pieces cannot be moved or added. Sound is copied and
+not encoded again. Clarity, crop, masks and spots are for photos, because they need one still picture to work on.
