@@ -8,5 +8,6 @@ The app also contains software under other terms, which keep applying to those p
 - AndroidX, Jetpack Compose, Media3, Kotlin and kotlinx libraries: Apache License 2.0
 - Google ML Kit: ML Kit Terms of Service (https://developers.google.com/ml-kit/terms).
   It sends device and usage data to Google (https://developers.google.com/ml-kit/android-data-disclosure)
+- Google Play services client libraries: Android Software Development Kit License (https://developer.android.com/studio/terms.html)
 Product data comes from Open Food Facts and its sister projects: Open Database License
 (https://openfoodfacts.org/terms-of-use).

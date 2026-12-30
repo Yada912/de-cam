@@ -128,7 +128,9 @@ fun GalleryScreen(model: GalleryModel, driveOn: Boolean, edit: (Uri) -> Unit, le
             if (model.chosen.isEmpty()) Filters(model)
             Box(Modifier.weight(1f)) { Grid(model, grid) }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        // A message must not cover the buttons under a photo.
+        val lift = if (model.viewing != null && sheet == null) hud.target + 8.dp else 0.dp
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).padding(bottom = lift), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             model.message?.let { Text(it, Modifier.panel().padding(horizontal = 12.dp, vertical = 8.dp), style = hud.body) }
             model.progress?.let { (done, all) -> Pill("Exporting ${done + 1} of $all. Tap to stop".takeIf { done < all } ?: "Exporting", model::stopExport, active = true) }
             val items = model.subject

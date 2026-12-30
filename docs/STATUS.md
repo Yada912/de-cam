@@ -4,7 +4,7 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Proven on the emulator
 
-- All 110 unit tests in `core`, and all 60 device tests in `engine`.
+- All 121 unit tests in `core`, all 68 device tests in `engine`, and both in `app`.
 - GPU: picture upright, LUT within 2 of 255 of the CPU version, false colour, zebra, peaking, histogram and parade.
 - Recording: AAC and PCM sound, playable after a kill, whole take kept on a slow encoder, right way up, finished when the app goes to the background.
 - Scanning: barcode and text through the whole GPU path. A live lookup found a real Indonesian product.
@@ -28,10 +28,20 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 - All of it together in the optimised 0.2 build: a photo that opened in the editor, a 360 of 126 photos that was made brighter and
   saved as a 360 again, and a video of 37 seconds recorded, made brighter and saved.
 
+- Gallery, used by hand: 75 photos and a video listed by day, search, colours, labels and notes for one and for several, zoom, playback,
+  export to the gallery and through Android's save window, the trash, and "Edit" with the way back to the edited copy.
+- Saving: a new album name, and a copy in a chosen folder that equals the photo byte for byte.
+- Drive uploads against a stand-in server in a test: they go on after a break, happen once, and keep the list when the sign-in is lost.
+  In the app, Google's window to choose an account opens, and closing it is handled.
+
 ## Not proven
 
 | What | Why |
 | --- | --- |
+| The editor's top buttons on Android 10 and 11 | The fault was found in Android's source code, and a test imitates it. No such phone or emulator was at hand |
+| Signing in to Google Drive and a real upload | The owner has to [register the app](GOOGLE_DRIVE.md) first |
+| Gallery on Android 8 to 13 | The emulator runs a newer one |
+| A gallery with thousands of photos, and copies to a memory card | Only 76 photos and a folder on the phone were tried |
 | Manual shutter, ISO, focus, Kelvin | The emulator camera the app uses accepts none of them |
 | Automatic mode in real light: white balance, faces, flash, freezing movement | The emulator has one lit room, no faces, no real flash and no manual exposure |
 | Speed of joining a sphere | Measured on the emulator only |
@@ -55,6 +65,8 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Not built
 
+- In the gallery: making videos smaller, HEIC export, taking labels to another phone, albums other than folders
+- Other clouds than Google Drive. "Export", "Save to" reaches those whose app is on the phone
 - In the editor: AI selection of people or sky, HDR output, compressed raw files, editing many photos at once
 - Following something that is not a face
 - 10-bit video, 120 fps, live photos, portrait blur
@@ -65,5 +77,6 @@ Everything here was run on an emulator (Android API 37, Intel GPU). **No real ph
 
 ## Known limits
 
-- The app is about 66 MB because it carries ML Kit for three processor types. A bundle or split APKs would cut that.
+- Before Android 10 the gallery lists only de-cam's own photos.
+- The app is about 71 MB because it carries ML Kit for three processor types. A bundle or split APKs would cut that.
 - Settings `topDensity`, `bottomDensity`, `historyMode`, `sansFont` and `monoFont` are read and checked but change nothing yet.

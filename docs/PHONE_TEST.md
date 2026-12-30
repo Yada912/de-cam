@@ -20,3 +20,5 @@ About ten minutes. The first step matters most, because it decides what Pro can 
 16. Auto: photograph a person before a window, a lamp-lit room and a white page, each with Auto on and off. Which looks closer to what you saw?
 17. Clear text: photograph a receipt with it on and off.
 18. Editor: take a photo, change a few dials, zoom in and save. Is it smooth, and how long does saving take? Then cut a short video.
+19. Editor again: are all the buttons at the top visible? Please say which Android version the phone has.
+20. Gallery: open it from the small picture, scroll through all photos, label one, export one small and share it. Is scrolling smooth?

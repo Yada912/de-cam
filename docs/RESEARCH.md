@@ -71,3 +71,20 @@ describes both. Affects D33.
 come at any time. On the emulator the fast decoder always fails inside an app, because its own security rules
 stop it. The export then starts again with the next decoder. The software decoder there is read by the GPU as if
 16 to 235 were 0 to 255, although the file says otherwise, so exports from the emulator look a little paler. Affects D30.
+
+## R32 Surfaces that wipe their surroundings
+Android 10 and 11 clear the place of a `SurfaceView` with
+[`canvas.drawColor(0, CLEAR)`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android11-release/core/java/android/view/SurfaceView.java),
+which has no bounds and relies on the parent to clip. Android 12 clears only the view's own rectangle. Compose does not clip a view that it
+hosts, so everything drawn earlier disappears and still takes taps. The emulator here runs Android 17 and never shows it. Affects D36.
+
+## R33 The shared gallery
+[Photos from other apps](https://developer.android.com/training/data-storage/shared/media) need a permission, an app's own do not.
+Since Android 14 a person can also allow single photos. From Android 11 the system asks before files of others go to the trash.
+Android guesses the time zone of a photo without one from the age of the file, in steps of 15 minutes. That was seen on the emulator. Affects D37, D39.
+
+## R34 Google Drive
+[AuthorizationClient](https://developer.android.com/identity/authorization) asks for access and hands out a token. Google knows the app by its package
+name and signing key, so no id goes into the code. The scope [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+covers only files the app made, and counts as not sensitive. [Resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads)
+go on where they stopped. Affects D38.

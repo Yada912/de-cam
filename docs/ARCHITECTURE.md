@@ -30,6 +30,17 @@ video ──> decoder ──> Developer ──> encoder ──> Mp4Muxer ──>
 drawn from that list, so a new dial needs an entry there and a line in `DevelopShader`. `PhotoEditor` and
 `VideoEditor` are the two entry points. They need no camera, and nothing of them exists while the editor is closed.
 
+## Gallery and saving
+
+```
+MediaStore ──> MediaLibrary ──> GalleryModel ──> grid, viewer ──> PhotoEditor or Exporter ──> new file
+LibraryStore (library.db: colours, labels, notes, copies to make) ──┘
+MediaStoreOutput ──> Copies ──> CopyJob ──> chosen folder, Google Drive
+```
+
+Every new file passes `MediaStoreOutput`, so the album and the copies hold for the camera, the editor and exports alike.
+`CopyJob` runs under Android's `JobScheduler`, also while the app is closed. `Copies` keeps the list on disk, so a restart loses nothing.
+
 ## Threads
 
 | Thread | Work |
@@ -54,4 +65,5 @@ So scanning may be late, but it cannot slow the viewfinder.
 - `core` has no Android imports.
 - The editor never writes to a photo or video that exists. It only makes new files.
 - The preview and the saved file go through the same shader. A shortcut in one of them would make them differ.
+- Show a camera or video surface only through `Pane`. On Android 10 and 11 a bare one wipes everything drawn before it.
 - A take is finished before the camera closes, whatever ended it: user, heat, storage, battery or a phone call.
