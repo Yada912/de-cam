@@ -51,6 +51,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -122,7 +124,7 @@ fun GalleryScreen(model: GalleryModel, driveOn: Boolean, edit: (Uri) -> Unit, le
     Box(Modifier.fillMaxSize().background(hud.background).safeDrawingPadding().imePadding()) {
         if (model.viewing != null) Viewer(model, actions, sheet) else Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp)) {
             if (model.chosen.isEmpty()) TopBar(model, search, leave) { search = !search; if (!search) model.filter = model.filter.copy(query = "") } else ChosenBar(model, actions, sheet)
-            if (search) Field(model.filter.query, "Search names, labels and notes") { model.filter = model.filter.copy(query = it) }
+            if (search) Field(model.filter.query, "Search names, labels and notes", Modifier.typed()) { model.filter = model.filter.copy(query = it) }
             if (model.chosen.isEmpty()) Filters(model)
             Box(Modifier.weight(1f)) { Grid(model, grid) }
         }
@@ -203,9 +205,8 @@ private fun Filters(model: GalleryModel) {
         Pill("Photos", { model.filter = f.copy(kind = if (f.kind == Kind.PHOTOS) Kind.ALL else Kind.PHOTOS) }, active = f.kind == Kind.PHOTOS)
         Pill("Videos", { model.filter = f.copy(kind = if (f.kind == Kind.VIDEOS) Kind.ALL else Kind.VIDEOS) }, active = f.kind == Kind.VIDEOS)
         // Only colours and labels in use, or the row would be long and mostly lead nowhere.
-        val used = remember(model.marks) { model.marks.values.mapNotNullTo(HashSet()) { it.color } }
-        MarkColor.entries.filter { it in used || it == f.color }.forEach { c -> ColorButton(c, f.color == c) { model.filter = f.copy(color = if (f.color == c) null else c) } }
-        model.labels.forEach { l -> f.label.equals(l, true).let { on -> Pill(l, { model.filter = f.copy(label = if (on) null else l) }, icon = "tag", active = on) } }
+        MarkColor.entries.filter { it in model.usedColors || it == f.color }.forEach { c -> ColorButton(c, f.color == c) { model.filter = f.copy(color = if (f.color == c) null else c) } }
+        (model.usedLabels + listOfNotNull(f.label)).distinctBy { it.lowercase() }.forEach { l -> f.label.equals(l, true).let { on -> Pill(l, { model.filter = f.copy(label = if (on) null else l) }, icon = "tag", active = on) } }
         if (model.folders.size > 1) model.folders.forEach { n -> Pill(n, { model.filter = f.copy(folder = if (f.folder == n) null else n) }, icon = "folder", active = f.folder == n) }
         if (model.library.permissions.isNotEmpty() && model.access != Access.ALL) {
             Pill(if (model.access == Access.CHOSEN) "Show more photos" else "Show all photos on this phone", { ask.launch(model.library.permissions) }, icon = "gallery")
@@ -301,7 +302,7 @@ private fun Cell(model: GalleryModel, item: LibraryItem) {
     ) {
         picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: HudIcon(if (item.isVideo) "film" else "camera", hud.outline, 24.dp)
-        if (chosen) Box(Modifier.fillMaxSize().background(hud.background.copy(alpha = 0.35f)).border(3.dp, hud.accent)) { HudIcon("check", hud.accent, 24.dp) }
+        if (chosen) Box(Modifier.fillMaxSize().background(hud.background.copy(alpha = 0.35f)).border(3.dp, hud.accent)) { Box(Modifier.background(hud.accent)) { HudIcon("check", hud.background, 24.dp) } }
         val badge = Modifier.background(hud.background.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp)
         Row(Modifier.align(Alignment.BottomEnd)) {
             if (item.raw != null || item.isRaw) Text("RAW", badge, style = hud.caption, color = hud.text)
@@ -320,6 +321,14 @@ internal fun describe(item: LibraryItem, mark: Mark?) = listOfNotNull(
 ).joinToString(", ")
 
 /** One line of text, or several with [lines]. */
+@Composable
+private fun Modifier.typed(): Modifier {
+    // Whoever opened this box wants to type in it.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    return focusRequester(focus)
+}
+
 @Composable
 internal fun Field(value: String, hint: String, modifier: Modifier = Modifier, lines: Int = 1, done: (() -> Unit)? = null, change: (String) -> Unit) {
     val hud = LocalHud.current

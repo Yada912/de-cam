@@ -50,6 +50,11 @@ class GalleryModel(app: Application) : AndroidViewModel(app) {
     var filter by mutableStateOf(LibraryFilter())
     val shown by derivedStateOf { all.filter { filter.accepts(it, marks[it.uri]) } }
     val labels by derivedStateOf { Library.labels(marks.values) }
+
+    /** The marks of the photos listed now. A photo in the trash keeps its marks, but nothing here would find it. */
+    private val listed by derivedStateOf { all.mapNotNull { marks[it.uri] } }
+    val usedLabels by derivedStateOf { Library.labels(listed) }
+    val usedColors by derivedStateOf { listed.mapNotNullTo(HashSet()) { it.color } }
     val folders by derivedStateOf { all.map { it.folder }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
 
     /** The photo that fills the screen. Null shows the grid. */

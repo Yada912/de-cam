@@ -78,7 +78,7 @@ class Exporter(context: Context) {
                 val file = out.toByteArray()
                 if (spec.format != ExportFormat.JPEG || item.mime != "image/jpeg") return file
                 val before = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return file
-                val exif = if (spec.keepDetails) JpegTags.exif(before)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright) else null
+                val exif = if (spec.keepDetails) JpegTags.exif(before)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright)?.let { JpegTags.zoned(it) } else null
                 // The tags of a photo sphere give its size in pixels, so they are only true for all of them.
                 val sphere = if (whole) JpegTags.xmp(before)?.takeIf { String(it).contains("GPano:") } else null
                 return JpegTags.insert(file, exif, sphere)

@@ -96,13 +96,28 @@ class LibraryTest {
     }
 
     @Test fun detailsAreKeptOnlyWhenWantedAndSpheresOnlyWhenWhole() {
-        val sphere = JpegTags.sphere(SphereCrop(800, 400, 0, 0, 800, 400))
+        val sphere = JpegTags.sphere(SphereCrop(800, 0, 0, 800, 400))
         val item = find(save("S${System.currentTimeMillis()}.jpg", jpeg(800, 400, JpegTags.orientation(1), sphere)))
         fun out(spec: ExportSpec) = exporter.encode(item, spec)
         assertNotNull(JpegTags.exif(out(ExportSpec(longSide = null))))
         assertNull(JpegTags.exif(out(ExportSpec(longSide = null, keepDetails = false))))
         assertNotNull(JpegTags.xmp(out(ExportSpec(longSide = null))))
         assertNull(JpegTags.xmp(out(ExportSpec(longSide = 640))))
+    }
+
+    @Test fun copiesKeepTheHourThePhotoWasTaken() = runBlocking {
+        // Taken five and a half hours ago, by a camera that wrote no time zone.
+        val taken = System.currentTimeMillis() / 1000 * 1000 - 19_800_000
+        val file = java.io.File(context.cacheDir, "taken.jpg").apply { writeBytes(jpeg(400, 300)) }
+        android.media.ExifInterface(file).apply {
+            setAttribute("DateTimeOriginal", java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(taken)))
+            setAttribute("Model", "Test")
+            saveAttributes()
+        }
+        val item = find(save("DECAM_TEST_hour.jpg", file.readBytes()))
+        val copy = exporter.save(item, ExportSpec(longSide = null)).uri.also(made::add)
+        assertEquals(taken, find(copy).time)
+        assertEquals("Test", android.media.ExifInterface(read(copy).inputStream()).getAttribute("Model"))
     }
 
     @Test fun seeThroughPartsBecomeWhiteInJpeg() {
@@ -123,7 +138,7 @@ class LibraryTest {
 
     /** Takes what [DriveUpload] sends, and breaks the first connection in the middle when asked to. */
     private class FakeDrive(var breakAt: Int = -1, var signedOut: Boolean = false) {
-        val socket = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
+        val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val base = "http://127.0.0.1:${socket.localPort}"
         val got = ByteArrayOutputStream()
         var size = -1L
@@ -170,6 +185,7 @@ class LibraryTest {
         val copies = Copies(context, store)
         val drive = FakeDrive(breakAt = 600_000)
         val connect = { DriveUpload("token", drive.base, 256 * 1024) }
+        connect().folder("de-cam") // Shows a problem with the stand-in server by itself.
         assertTrue(store.add("$photo", "D.jpg", "image/jpeg", Copies.DRIVE, ""))
         assertFalse("Only once", store.add("$photo", "D.jpg", "image/jpeg", Copies.DRIVE, ""))
         assertTrue("A broken connection is tried again later", copies.run(Copies.DRIVE, { false }, connect))

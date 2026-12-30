@@ -1,6 +1,11 @@
 package io.github.yada912.decam.core.image
 
 import io.github.yada912.decam.core.pano.SphereCrop
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Reads and writes the metadata blocks at the front of a JPEG without touching the picture. */
 object JpegTags {
@@ -60,6 +65,49 @@ object JpegTags {
         }
         return out
     }
+
+    /**
+     * Adds the time zone to the time a photo was taken, unless it is there. Without it Android works the zone out
+     * from the age of the file, so a copy made an hour later would be listed an hour late.
+     */
+    fun zoned(exif: ByteArray, zone: ZoneId = ZoneId.systemDefault()): ByteArray = runCatching { withZone(exif, zone) }.getOrNull() ?: exif
+
+    private fun withZone(exif: ByteArray, zone: ZoneId): ByteArray? {
+        val start = 4 + EXIF.size
+        val tiff = ByteBuffer.wrap(exif, start, exif.size - start).slice()
+        tiff.order(if (tiff[0] == 'I'.code.toByte()) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN)
+        fun entries(at: Int) = List(tiff.getShort(at).toInt() and 0xFFFF) { at + 2 + 12 * it }
+        fun tag(entry: Int) = tiff.getShort(entry).toInt() and 0xFFFF
+        val link = entries(tiff.getInt(4)).firstOrNull { tag(it) == 0x8769 } ?: return null
+        val directory = tiff.getInt(link + 8)
+        val old = entries(directory)
+        if (old.any { tag(it) == OFFSET_ORIGINAL }) return null
+        val taken = old.firstOrNull { tag(it) == 0x9003 } ?: return null
+        val text = String(ByteArray(19) { tiff[tiff.getInt(taken + 8) + it] }, Charsets.US_ASCII)
+        val offset = zone.rules.getOffset(LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")))
+
+        // A directory cannot grow where it is, so a longer copy goes to the end. Everything it points at stays put.
+        val at = (tiff.capacity() + 1) / 2 * 2
+        val grown = ByteBuffer.allocate(at + 8 + 2 + 12 * (old.size + 1) + 4).order(tiff.order())
+        if (start + grown.capacity() - 2 > 0xFFFF) return null
+        grown.put(ByteArray(tiff.capacity()) { tiff[it] })
+        grown.position(at)
+        grown.put(DateTimeFormatter.ofPattern("xxx").format(offset).toByteArray(Charsets.US_ASCII)).put(0).put(0)
+        grown.putShort((old.size + 1).toShort())
+        val (before, after) = old.partition { tag(it) < OFFSET_ORIGINAL }
+        fun copy(entry: Int) = grown.put(ByteArray(12) { tiff[entry + it] })
+        before.forEach(::copy)
+        grown.putShort(OFFSET_ORIGINAL.toShort()).putShort(2).putInt(7).putInt(at)
+        after.forEach(::copy)
+        grown.putInt(tiff.getInt(directory + 2 + 12 * old.size))
+        grown.putInt(link + 8, at + 8)
+        val out = exif.copyOf(start) + grown.array()
+        out[2] = ((out.size - 2) shr 8).toByte()
+        out[3] = (out.size - 2).toByte()
+        return out
+    }
+
+    private const val OFFSET_ORIGINAL = 0x9011
 
     /** Puts whole metadata blocks right after the start marker, where readers look first. */
     fun insert(jpeg: ByteArray, vararg blocks: ByteArray?): ByteArray {

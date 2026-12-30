@@ -326,6 +326,30 @@ class EditTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), JpegTags.upright(byteArrayOf(1, 2, 3)))
     }
 
+    @Test
+    fun `a photo taken without a time zone gets one and keeps the rest`() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val b = ByteBuffer.allocate(76).order(order)
+            b.put((if (order == ByteOrder.LITTLE_ENDIAN) "II" else "MM").toByteArray()).putShort(42).putInt(8)
+            b.putShort(1).putShort(0x8769.toShort()).putShort(4).putInt(1).putInt(26).putInt(0)
+            b.putShort(2).putShort(0x9003.toShort()).putShort(2).putInt(20).putInt(56)
+            b.putShort(0xA001.toShort()).putShort(3).putInt(1).putShort(1).putShort(0).putInt(0)
+            b.put("2026:07:01 12:00:00".toByteArray()).put(0)
+            val before = byteArrayOf(-1, 0xE1.toByte(), 0, 84) + "Exif\u0000\u0000".toByteArray() + b.array()
+            val after = JpegTags.zoned(before, java.time.ZoneId.of("Asia/Kathmandu"))
+            assertEquals(after.size - 2, (after[2].toInt() and 255 shl 8) or (after[3].toInt() and 255))
+            val t = ByteBuffer.wrap(after, 10, after.size - 10).slice().order(order)
+            val at = t.getInt(18)
+            assertEquals(3, t.getShort(at).toInt())
+            assertEquals(listOf(0x9003, 0x9011, 0xA001), List(3) { t.getShort(at + 2 + 12 * it).toInt() and 0xFFFF })
+            assertEquals("+05:45", String(ByteArray(6) { t[t.getInt(at + 2 + 12 + 8) + it] }))
+            assertArrayEquals("a zone that is there stays", after, JpegTags.zoned(after, java.time.ZoneId.of("UTC")))
+        }
+        val none = JpegTags.orientation(1)
+        assertArrayEquals(none, JpegTags.zoned(none))
+        assertArrayEquals(byteArrayOf(1, 2, 3), JpegTags.zoned(byteArrayOf(1, 2, 3)))
+    }
+
     // Video
 
     @Test
