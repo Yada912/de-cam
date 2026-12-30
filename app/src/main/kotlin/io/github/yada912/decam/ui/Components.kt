@@ -1,5 +1,7 @@
 package io.github.yada912.decam.ui
 
+import android.content.Context
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,6 +50,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -93,6 +97,16 @@ private val ICONS = mapOf(
     "cut" to "M12,3 V21 M8,8 L4,12 L8,16 M16,8 L20,12 L16,16",
     "join" to "M12,3 V21 M4,8 L8,12 L4,16 M20,8 L16,12 L20,16",
     "trash" to "M5,7 H19 M9.5,7 V4.5 H14.5 V7 M7,7 L8,20 H16 L17,7",
+    "gallery" to "M4,5 H20 V19 H4 Z M4,16 L9,11 L13,15 L15.5,12.5 L20,17 M15,8.5 h0.01",
+    "search" to "M10.5,4.5 a6,6 0 1,0 0.01,0 Z M15,15 L20,20",
+    "tag" to "M4,4 H12 L20,12 L12,20 L4,12 Z M8,8 h0.01",
+    "note" to "M5,4 H19 V20 H5 Z M8.5,9 H15.5 M8.5,13 H15.5 M8.5,17 H12",
+    "export" to "M12,4 V15 M7.5,10.5 L12,15 L16.5,10.5 M4,16 V20 H20 V16",
+    "share" to "M12,15 V4 M7.5,8.5 L12,4 L16.5,8.5 M6,12 H4.5 V20 H19.5 V12 H18",
+    "info" to "M12,3.5 a8.5,8.5 0 1,0 0.01,0 Z M12,11 V16.5 M12,7.8 h0.01",
+    "check" to "M5,12.5 L10,17.5 L19,7",
+    "cloud" to "M7,18 a4,4 0 0,1 -0.5,-7.9 a5.5,5.5 0 0,1 10.7,-1 a4.5,4.5 0 0,1 -0.2,8.9 Z",
+    "folder" to "M3.5,6 H10 L12,8.5 H20.5 V19 H3.5 Z",
     "rotate" to "M19,12 a7,7 0 1,1 -2.5,-5.4 M17,2.5 V7 H12.5",
     "mirror" to "M12,3 V21 M9,7 L3.5,17 H9 Z M15,7 L20.5,17 H15 Z",
 )
@@ -111,6 +125,15 @@ fun HudIcon(name: String, tint: Color, size: Dp = 20.dp, description: String? = 
     }
     Icon(image, description, Modifier.size(size * g.iconScale), tint)
 }
+
+/**
+ * An Android view inside the screen, for pictures and video that are drawn on a surface of their own. On Android 10
+ * and 11 a SurfaceView clears everything its canvas reaches, and Compose does not limit that by itself. Buttons
+ * drawn before it then vanish and still take taps, so every such view has to go through here.
+ */
+@Composable
+fun <T : View> Pane(factory: (Context) -> T, modifier: Modifier = Modifier, onRelease: (T) -> Unit = {}) =
+    AndroidView(factory, modifier.clipToBounds(), onRelease = onRelease)
 
 @Composable
 fun Modifier.panel(color: Color? = null, border: Color? = null): Modifier {

@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import io.github.yada912.decam.core.library.Album
+import io.github.yada912.decam.engine.library.Copies
 import java.io.File
 import java.io.FileOutputStream
 
@@ -64,7 +66,7 @@ class MediaStoreOutput(private val context: Context) {
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/$FOLDER")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/$album")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             },
         ) ?: throw java.io.IOException("The gallery refused a new file")
@@ -72,7 +74,11 @@ class MediaStoreOutput(private val context: Context) {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "rw") ?: throw java.io.IOException("Could not open $uri")
         return PendingMedia(
             FileOutputStream(descriptor.fileDescriptor), descriptor,
-            onPublish = { uri.also(::markDone) },
+            onPublish = {
+                markDone(uri)
+                Copies.get(context).saved(uri, name, mime)
+                uri
+            },
             onDiscard = { context.contentResolver.delete(uri, null, null) },
         )
     }
@@ -89,7 +95,7 @@ class MediaStoreOutput(private val context: Context) {
             FileOutputStream(file), null,
             onPublish = {
                 MediaScannerConnection.scanFile(context, arrayOf(file.path), arrayOf(mime), null)
-                Uri.fromFile(file)
+                Uri.fromFile(file).also { Copies.get(context).saved(it, name, mime) }
             },
             onDiscard = { file.delete() },
         )
@@ -156,7 +162,9 @@ class MediaStoreOutput(private val context: Context) {
         else -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }
 
-    private companion object {
-        const val FOLDER = "de-cam"
+    companion object {
+        /** The folder that new files go to, for the camera, the editor and exports alike. */
+        @Volatile
+        var album: String = Album.DEFAULT
     }
 }

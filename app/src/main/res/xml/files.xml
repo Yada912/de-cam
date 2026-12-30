@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What other apps may read when the user shares something. -->
+<paths>
+    <cache-path name="share" path="share/" />
+    <external-files-path name="own" path="." />
+</paths>

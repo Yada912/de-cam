@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.media3.container)
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.text)
+    implementation(libs.play.auth)
 
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
