@@ -153,3 +153,23 @@ Coming back costs one camera start.
 ## D35 Video gets looks and cuts, nothing more
 Each piece of a video has its own look and can be left out. Pieces cannot be moved or added. Sound is copied and
 not encoded again. Clarity, crop, masks and spots are for photos, because they need one still picture to work on.
+
+## D36 Surfaces are cut to their own place
+`Pane` in the UI hosts every camera and video surface and clips it. It costs nothing and is right on every Android version.
+A `TextureView` would avoid the fault too, but adds a copy for each frame. `PaneTest` shows the fault without it (R32).
+
+## D37 Labels live in the app, not in the files
+Colours, labels and notes sit in a small database. Writing them into the photos would change originals, need Android's question for each photo
+of another app, and leave raw files and videos out. The cost: other apps do not see them, and they go when the app is removed.
+Change it if people ask to take them along. A file with all labels would be the first step.
+
+## D38 Drive with Google's sign-in and our own upload
+Google only allows sign-ins through its own library, so `play-services-auth` was added. Google's Drive library was not: the
+upload is three web requests, and `DriveUpload` in `core` makes them. The two together changed the app from 70.8 to 71.0 MB.
+Access is limited to files that de-cam made. Everything is off until the owner of the phone signs in.
+Copies are made after the photo is safe on the phone, by a job that waits for the right network. Risk: with the public test key of
+D21 another app can pass for de-cam at Google, so a private key should come before wide use.
+
+## D39 Copies get a time zone
+Many cameras, and the emulator's, leave the zone out of a photo. A copy made later was then listed at the wrong hour (R33). The editor
+and the export add the phone's zone if there is none. The original is never touched.

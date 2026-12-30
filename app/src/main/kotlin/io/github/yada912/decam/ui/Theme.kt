@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yada912.decam.core.config.HudConfig
+import io.github.yada912.decam.core.library.MarkColor
 
 /** Every visual value comes from hud_config.json. Nothing below this file should name a colour or a radius. */
 @Immutable
@@ -32,6 +33,16 @@ class Hud(val config: HudConfig) {
 
     /** Red, green and blue mean the colour itself in curves and histograms, so a theme does not change them. */
     val channels = listOf(Color(0xFFFF5A52), Color(0xFF3DDC84), Color(0xFF4D9BFF))
+
+    /** A red label has to look red in every theme too. */
+    fun mark(c: MarkColor) = when (c) {
+        MarkColor.RED -> Color(0xFFFF453A)
+        MarkColor.ORANGE -> Color(0xFFFF9F0A)
+        MarkColor.YELLOW -> Color(0xFFFFD60A)
+        MarkColor.GREEN -> Color(0xFF30D158)
+        MarkColor.BLUE -> Color(0xFF3B9DFF)
+        MarkColor.PURPLE -> Color(0xFFBF5AF2)
+    }
 
     val radius: Dp = config.geometry.cornerRadiusDp.dp
     val line: Dp = config.geometry.outlineWidthDp.dp

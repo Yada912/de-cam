@@ -1,6 +1,5 @@
 package io.github.yada912.decam.ui
 
-import android.content.Intent
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -44,7 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yada912.decam.EditorModel
 import io.github.yada912.decam.core.edit.Tool
@@ -54,7 +52,7 @@ import kotlin.math.sqrt
 
 /** One page for photos and videos: the picture, the tool that is open, and the tools below it. */
 @Composable
-fun EditorScreen(model: EditorModel, leave: () -> Unit) {
+fun EditorScreen(model: EditorModel, leave: () -> Unit, gallery: (Uri?) -> Unit) {
     val hud = LocalHud.current
     var more by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
@@ -74,7 +72,7 @@ fun EditorScreen(model: EditorModel, leave: () -> Unit) {
             Pill(null, { more = !more }, icon = "more", description = "More", active = more)
             Pill("Save", { model.save(hud.config.capture.jpegQuality) }, active = model.changed, available = model.changed && model.progress == null)
         }
-        if (more) More(model) { open.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        if (more) More(model, gallery) { open.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Picture(model)
             if (model.tool != Tool.CROP) HistogramView(model, Modifier.align(Alignment.TopStart))
@@ -93,24 +91,16 @@ fun EditorScreen(model: EditorModel, leave: () -> Unit) {
 }
 
 @Composable
-private fun More(model: EditorModel, openAnother: () -> Unit) {
+private fun More(model: EditorModel, gallery: (Uri?) -> Unit, openAnother: () -> Unit) {
     val context = LocalContext.current
-    fun send(action: String, uri: Uri?) {
-        if (uri == null) return
-        val type = if (model.isVideo) "video/*" else "image/*"
-        val intent = if (action == Intent.ACTION_SEND) Intent(action).setType(type).putExtra(Intent.EXTRA_STREAM, uri) else Intent(action).setDataAndType(uri, type)
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { context.startActivity(if (action == Intent.ACTION_SEND) Intent.createChooser(intent, null) else intent) }
-            .onFailure { model.message = "No app on this phone can open it" }
-    }
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Pill("Copy look", model::copyLook, available = model.ready)
         if (model.copied != null) Pill("Paste look", { model.pasteLook() })
         Pill("Reset ${model.tool.label.lowercase()}", { model.reset(model.tool) }, available = model.ready && model.recipe.touches(model.tool))
         Pill("Reset all", model::resetAll, available = model.changed)
         // After saving these mean the copy. Before that there is only the original.
-        Pill("Share", { send(Intent.ACTION_SEND, model.result ?: model.uri) })
-        Pill("In gallery", { send(Intent.ACTION_VIEW, model.result ?: model.uri) })
+        Pill("Share", { (model.result ?: model.uri)?.let { context.send(listOf(context.readable(it)), if (model.isVideo) "video/*" else "image/*") { m -> model.message = m } } })
+        Pill("In gallery", { gallery(model.result ?: model.uri) }, available = model.progress == null)
         Pill("Open another", openAnother, available = model.progress == null)
     }
 }
@@ -125,7 +115,7 @@ private fun Picture(model: EditorModel) {
         model.film?.setBackground(r, g, b)
     }
     key(editor) {
-        AndroidView(
+        Pane(
             factory = { context ->
                 SurfaceView(context).apply {
                     holder.addCallback(object : SurfaceHolder.Callback {

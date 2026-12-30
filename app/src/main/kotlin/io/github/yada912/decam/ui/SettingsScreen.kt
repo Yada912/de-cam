@@ -164,6 +164,7 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Choice(listOf("50 Hz", "60 Hz"), "${config.behavior.mainsHz} Hz") { v -> set { it.copy(behavior = it.behavior.copy(mainsHz = v.take(2).toInt())) } }
             Text("The mains frequency also sets the shutter angles that do not flicker.", style = hud.label, color = hud.dim)
         }
+        SavingSettings(model)
         Section("Storage") {
             Range("Always keep free, MB", config.storage.reserveMb.toFloat(), 100f..20_000f, whole = true) { v -> set { it.copy(storage = it.storage.copy(reserveMb = v.toInt())) } }
             Text("The photos and time left in the top bar already leave this out.", style = hud.label, color = hud.dim)
@@ -172,7 +173,7 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
             Choice(listOf("snap", "pro"), config.behavior.startupMode) { v -> set { it.copy(behavior = it.behavior.copy(startupMode = v)) } }
             Toggle("Scan while shooting", config.behavior.backgroundScanning) { v -> set { it.copy(behavior = it.behavior.copy(backgroundScanning = v)) } }
             Toggle("Look up products online", config.behavior.productLookup) { v -> set { it.copy(behavior = it.behavior.copy(productLookup = v)) } }
-            Text("Sends the number of a product barcode to Open Food Facts. Photos, video and sound never leave the phone. Google's scanning library sends device and usage data to Google.", style = hud.label, color = hud.dim)
+            Text("Sends the number of a product barcode to Open Food Facts. Photos, video and sound stay on the phone, unless you switch on copies to Google Drive or share them. Google's scanning library sends device and usage data to Google.", style = hud.label, color = hud.dim)
             Toggle("Haptics", config.behavior.haptics) { v -> set { it.copy(behavior = it.behavior.copy(haptics = v)) } }
         }
         JsonEditor(model, config)
@@ -181,7 +182,7 @@ fun SettingsScreen(model: CameraModel, close: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     val hud = LocalHud.current
     Column(Modifier.fillMaxWidth().panel().padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Text(title.uppercase(), style = hud.caption)
@@ -207,7 +208,7 @@ private fun Range(name: String, value: Float, range: ClosedFloatingPointRange<Fl
 }
 
 @Composable
-private fun Toggle(name: String, value: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(name: String, value: Boolean, onChange: (Boolean) -> Unit) {
     val hud = LocalHud.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), style = hud.body)

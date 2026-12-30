@@ -18,6 +18,8 @@ More pictures: [Pro](docs/images/screens-pro.jpg), [settings](docs/images/screen
 - **Automatic mode:** reads the scene and sets brightness, colour and shutter. A switch makes writing in photos clearer.
 - **Editor:** opens after each photo, with light, colour, curves, detail, crop, masks and spot removal. The original is
   always kept. Videos can be cut, and each piece can have its own look.
+- **Gallery:** all your photos by day, with colours, labels and notes, search, and smaller copies as JPEG, WebP or PNG.
+- **Saving:** in an album you name, with copies to a folder, a memory card or [Google Drive](docs/GOOGLE_DRIVE.md) if you want them.
 - **360 and panorama:** an arrow shows where to turn, and photos are taken by themselves.
 - **Focus:** automatic, on a face that it follows, on a point you tap or lock, or by hand.
 - **Snap:** photo styles on a grid pad, crop shapes, brightness and a self-timer.
@@ -60,18 +62,23 @@ The live histogram needs OpenGL ES 3.1. The emulator offers it with
 | `core` | Plain Kotlin rules: exposure, focus, colour, stitching guides, sound, barcodes, settings |
 | `engine` | Everything Android: Camera2, OpenGL ES, C++ stitching, encoders, ML Kit, product lookup |
 | `app` | The skeleton UI |
-| `docs` | [User guide](docs/USER_GUIDE.md), [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [research](docs/RESEARCH.md), [status](docs/STATUS.md), [phone test](docs/PHONE_TEST.md) |
+| `docs` | [User guide](docs/USER_GUIDE.md), [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [research](docs/RESEARCH.md), [status](docs/STATUS.md), [phone test](docs/PHONE_TEST.md), [Google Drive](docs/GOOGLE_DRIVE.md) |
 | `graphify-out` | Knowledge graph of the code and these notes. Open `graph.html` |
 
 Changes are listed in the [changelog](CHANGELOG.md).
 
 ## Privacy
 
-Photos, video and sound stay on the phone. Two things use the internet:
+Photos, video and sound stay on the phone, unless you choose otherwise. These things use the internet:
 
+- **Google Drive** is off until you sign in under Settings, "Where photos are saved". From then on a copy of each new photo
+  goes to your own Drive, and of videos and sound too if you switch that on. de-cam can only see files it put there. Google handles the
+  sign-in, and de-cam never sees your password.
 - The number of a product barcode goes to Open Food Facts to find its name. You can switch this off in Settings.
 - Google's ML Kit, which reads codes and text on the phone, sends
   [device and usage data](https://developers.google.com/ml-kit/android-data-disclosure) to Google.
+
+Sharing a photo, or saving it to a place such as a cloud folder, hands it to the app you pick. Labels and notes stay in de-cam.
 
 ## Improve it
 

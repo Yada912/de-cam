@@ -5,6 +5,7 @@ import io.github.yada912.decam.core.audio.SoundConfig
 import io.github.yada912.decam.core.capture.LongExposureLook
 import io.github.yada912.decam.core.capture.LongExposures
 import io.github.yada912.decam.core.frame.DualConfig
+import io.github.yada912.decam.core.library.Album
 import io.github.yada912.decam.core.monitor.MonitorKind
 import io.github.yada912.decam.core.monitor.MonitorLayout
 import io.github.yada912.decam.core.style.PhotoStyle
@@ -141,6 +142,15 @@ data class AutoConfig(
 data class StorageConfig(
     /** Space that photos and video never touch. */
     val reserveMb: Int = 500,
+    /** The folder under DCIM and Movies that new files go to. */
+    val album: String = Album.DEFAULT,
+    /** A folder that gets a copy of each new photo, as Android's address for it. Empty for none. */
+    val copyFolder: String = "",
+    /** Sends each new photo to the user's own Google Drive. Off until the user connects it. */
+    val drive: Boolean = false,
+    val driveWifiOnly: Boolean = true,
+    /** Copies videos and sound as well as photos. */
+    val copyVideos: Boolean = false,
 )
 
 @Serializable
@@ -296,7 +306,11 @@ object HudConfigCodec {
             choice("dual.corner", corner, setOf("top-left", "top-right", "bottom-left", "bottom-right"))
             range("dual.size", size, 0.2f, 0.45f)
         }
-        range("storage.reserveMb", config.storage.reserveMb.toFloat(), 100f, 20_000f)
+        with(config.storage) {
+            range("storage.reserveMb", reserveMb.toFloat(), 100f, 20_000f)
+            Album.problem(album)?.let { errors += "storage.album $it" }
+            if (copyFolder.isNotEmpty() && !copyFolder.startsWith("content://")) errors += "storage.copyFolder must be chosen in Settings"
+        }
         with(config.behavior) {
             choice("behavior.startupMode", startupMode, setOf("snap", "pro"))
             if (mainsHz != 50 && mainsHz != 60) errors += "behavior.mainsHz must be 50 or 60"

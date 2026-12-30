@@ -327,7 +327,7 @@ class PhotoEditor(context: Context) {
             val before = context.contentResolver.openInputStream(origin)?.use { it.readBytes() }
             // The tags of a photo sphere say where each pixel belongs, which is only true while nothing was moved.
             val sphere = if (!recipe.touches(Tool.CROP)) before?.let(JpegTags::xmp)?.takeIf { String(it).contains("GPano:") } else null
-            val exif = before?.let(JpegTags::exif)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright)
+            val exif = before?.let(JpegTags::exif)?.let(JpegTags::withoutThumbnail)?.let(JpegTags::upright)?.let { JpegTags.zoned(it) }
             val file = try {
                 PhotoProcessor.encode(bitmap, quality, exif, sphere)
             } finally {

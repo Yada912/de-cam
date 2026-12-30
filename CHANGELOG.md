@@ -1,5 +1,18 @@
 # Changelog
 
+## Not released yet
+
+Tested on an emulator only.
+
+- **Fixed:** on Android 10 and 11 the buttons at the top of the editor could not be seen, although they still worked.
+- **A gallery** in the app: photos by day, full screen with zoom, video playback, search and filters. "Edit" opens the editor, and
+  closing it leads back to the gallery.
+- **Colours, labels and notes** for one photo or many at once.
+- **Export** as JPEG, WebP or PNG in smaller sizes, to the gallery, any folder or another app.
+- **More places to save:** an album you name, and copies to a folder, a memory card or Google Drive. Drive needs a
+  [one-time setup](docs/GOOGLE_DRIVE.md) by the owner before anyone can sign in.
+- Edited copies keep the hour the photo was taken. Some were listed too late.
+
 ## 0.2 (29 December 2026)
 
 Tested on an emulator only.

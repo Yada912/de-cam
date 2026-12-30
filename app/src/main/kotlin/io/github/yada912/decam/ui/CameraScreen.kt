@@ -80,7 +80,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yada912.decam.CameraModel
 import io.github.yada912.decam.Covered
@@ -109,7 +108,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CameraScreen(model: CameraModel, askPermissions: () -> Unit, edit: (Uri) -> Unit) {
+fun CameraScreen(model: CameraModel, askPermissions: () -> Unit, edit: (Uri) -> Unit, gallery: (Uri?) -> Unit) {
     val hud = LocalHud.current
     LaunchedEffect(model.fresh) {
         model.fresh?.let {
@@ -141,7 +140,7 @@ fun CameraScreen(model: CameraModel, askPermissions: () -> Unit, edit: (Uri) -> 
                     ScanPill(model) { opened = it }
                 }
                 if (model.tab == Tab.AUDIO) SoundScreen(model, Modifier.weight(1f).padding(vertical = 8.dp))
-                BottomBar(model, edit, Modifier.onGloballyPositioned { bottom = it.boundsInRoot().top })
+                BottomBar(model, gallery, Modifier.onGloballyPositioned { bottom = it.boundsInRoot().top })
             }
         }
         Status(model, askPermissions, Modifier.align(Alignment.Center))
@@ -167,7 +166,7 @@ private fun Viewfinder(model: CameraModel, modifier: Modifier) {
     }
     val aspect = model.tab.aspect
     Box(modifier.fillMaxWidth().aspectRatio(aspect)) {
-        AndroidView(
+        Pane(
             factory = { context ->
                 SurfaceView(context).apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
@@ -397,7 +396,7 @@ private fun SnapTopBar(model: CameraModel, openSettings: () -> Unit) {
 }
 
 @Composable
-private fun BottomBar(model: CameraModel, edit: (Uri) -> Unit, modifier: Modifier) {
+private fun BottomBar(model: CameraModel, gallery: (Uri?) -> Unit, modifier: Modifier) {
     val hud = LocalHud.current
     val lens by model.system.lens.collectAsStateWithLifecycle()
     val recording by model.system.recording.collectAsStateWithLifecycle()
@@ -418,7 +417,7 @@ private fun BottomBar(model: CameraModel, edit: (Uri) -> Unit, modifier: Modifie
             lenses.forEach { Pill(it.label, { model.select(it) }, active = it == lens) }
         }
         val controls = listOf<@Composable () -> Unit>(
-            { Thumbnail(model.lastSaved) { if (!model.busy) edit(it) } },
+            { Thumbnail(model.lastSaved) { if (!model.busy) gallery(it) } },
             { Shutter(model, working) },
             { if (model.tab == Tab.AUDIO) Spacer(Modifier.size(50.dp)) else Pill(null, model::flip, icon = "flip", description = "Switch camera") },
         )
@@ -481,7 +480,7 @@ private fun Shutter(model: CameraModel, recording: Boolean) {
 }
 
 @Composable
-private fun Thumbnail(uri: Uri?, edit: (Uri) -> Unit) {
+private fun Thumbnail(uri: Uri?, gallery: (Uri?) -> Unit) {
     val hud = LocalHud.current
     val context = LocalContext.current
     val picture by produceState<ImageBitmap?>(null, uri) {
@@ -490,15 +489,15 @@ private fun Thumbnail(uri: Uri?, edit: (Uri) -> Unit) {
         }
     }
     Box(
-        Modifier.size(50.dp).panel().clickable(enabled = uri != null, onClickLabel = "Edit the last capture") {
-            // Sound has nothing to edit here.
+        Modifier.size(50.dp).panel().clickable(onClickLabel = "Open the gallery") {
+            // Sound has nothing to show here.
             val type = uri?.let(context.contentResolver::getType).orEmpty()
-            if (uri != null && !type.startsWith("audio/")) edit(uri) else context.open(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            if (!type.startsWith("audio/")) gallery(uri) else context.open(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         },
         Alignment.Center,
     ) {
         picture?.let { Image(it, "Last capture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: HudIcon("camera", if (uri == null) hud.outline else hud.text)
+            ?: HudIcon("gallery", hud.text, description = "Gallery")
     }
 }
 

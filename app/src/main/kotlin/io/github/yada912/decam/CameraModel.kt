@@ -42,6 +42,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import io.github.yada912.decam.engine.library.Copies
+import io.github.yada912.decam.engine.library.CopySettings
+import io.github.yada912.decam.engine.record.MediaStoreOutput
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,6 +147,8 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
             var before = config.config.value
             config.config.collect {
                 system.productLookup = it.behavior.productLookup
+                MediaStoreOutput.album = it.storage.album
+                Copies.get(getApplication()).configure(it.storage.run { CopySettings(copyFolder, drive, driveWifiOnly, copyVideos) })
                 system.reserveBytes = it.storage.reserveMb * 1024L * 1024
                 system.tapFocusSeconds = it.focus.tapSeconds
                 if (system.camera.controls.value.followFaces != it.focus.faces) system.camera.setControls { c -> c.copy(followFaces = it.focus.faces) }
@@ -176,6 +181,11 @@ class CameraModel(app: Application) : AndroidViewModel(app) {
 
     fun edited(uri: Uri) {
         lastSaved = uri
+    }
+
+    /** A photo from an earlier day, for the button beside the shutter. */
+    fun found(uri: Uri) {
+        if (lastSaved == null) lastSaved = uri
     }
 
     fun start() {

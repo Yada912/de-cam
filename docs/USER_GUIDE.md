@@ -16,7 +16,7 @@ camera and microphone. A newer version installs over the old one and keeps your 
 - **Photos or time left:** at the top. It already leaves out the space you keep free under Settings, "Storage".
 
 Photos are saved in `DCIM/de-cam` and videos in `Movies/de-cam`. Sound goes to `Recordings/de-cam`, or to
-`Music/de-cam` before Android 12.
+`Music/de-cam` before Android 12. [Saving](#saving) says how to change that.
 
 ## Automatic mode
 
@@ -54,8 +54,8 @@ off until you tap it. It cannot bring back letters that are too blurred to read.
 
 ## Editing
 
-The editor opens after each photo. Settings, "Photos" switches that off. The small picture beside the shutter
-opens the last photo or video at any time, and "More", "Open another" opens any other.
+The editor opens after each photo. Settings, "Photos" switches that off. In the gallery, "Edit"
+opens any photo or video, and closing the editor brings you back there.
 
 | You do | It does |
 | --- | --- |
@@ -88,6 +88,41 @@ A 360 photo can still be looked around in after editing, unless you crop, turn o
 
 **Video** has the same tools apart from clarity, crop, masks and spots. "Cut" splits it at the line. Each piece has its own
 look and can be removed or brought back. Drag a cut to move it.
+
+## Gallery
+
+The small picture beside the shutter opens the last photo, and the cross there leads to all of them.
+
+| You do | It does |
+| --- | --- |
+| Tap a photo | Fills the screen. Swipe for the next, pinch or double-tap to zoom, tap once to hide the buttons |
+| Press and hold a photo | Starts choosing. Tap more, then label, export, share or remove them together |
+| Pinch the grid | Shows more or fewer photos in a row |
+| Tap the magnifier | Searches names, labels and notes |
+| Tap a colour, label or folder at the top | Shows only those. Tap again to stop |
+
+The gallery starts with the photos de-cam took. "Show all photos on this phone" asks Android for the rest. Before
+Android 10 only de-cam's own photos can be listed.
+
+**Label** gives a photo one of six colours, any number of labels of your own, and a note. An edited or exported copy
+gets the same ones. They are kept in de-cam, so other apps do not see them, and they are lost when de-cam is removed.
+
+**Export** makes a copy and leaves the photo alone. Choose JPEG, WebP or PNG, the longest side, and the quality. "Save to gallery"
+puts it beside the photo, "Save to" opens Android's list of places, and "Share" hands it to an app. Only JPEG
+copies keep the camera details. Videos can be copied and shared, but not made smaller.
+
+**Remove** moves photos to Android's trash, where they stay for about 30 days. Before Android 11 there is no trash, and they are deleted.
+
+## Saving
+
+Settings, "Where photos are saved":
+
+- **Album** is the folder on the phone. Older photos stay where they are.
+- **Choose a folder or memory card** puts a copy of each new photo there as well.
+- **Sign in to Google Drive** puts a copy in a "de-cam" folder in your Drive. It waits for Wi-Fi unless you change that, and goes on by
+  itself after a lost connection. This needs a [one-time setup](GOOGLE_DRIVE.md) by the owner of the app before it works.
+
+Photos are always saved on the phone first. Removing one from the phone leaves its copies alone.
 
 ## Pro monitoring
 
