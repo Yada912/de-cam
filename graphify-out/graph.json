@@ -27896,7 +27896,7 @@
       "node_kind": "heading",
       "norm_label": "help by testing",
       "source_file": "docs/RELEASE_NOTES.md",
-      "source_location": "L20"
+      "source_location": "L23"
     },
     {
       "id": "docs_release_notes_install",
@@ -27908,17 +27908,17 @@
       "node_kind": "heading",
       "norm_label": "install",
       "source_file": "docs/RELEASE_NOTES.md",
-      "source_location": "L11"
+      "source_location": "L14"
     },
     {
-      "id": "docs_release_notes_new_in_0_2",
-      "label": "New in 0.2",
+      "id": "docs_release_notes_new_in_0_2_1",
+      "label": "New in 0.2.1",
       "_origin": "ast",
       "community": 72,
       "community_name": "RELEASE_NOTES.md",
       "file_type": "document",
       "node_kind": "heading",
-      "norm_label": "new in 0.2",
+      "norm_label": "new in 0.2.1",
       "source_file": "docs/RELEASE_NOTES.md",
       "source_location": "L3"
     },
@@ -28778,7 +28778,19 @@
       "node_kind": "heading",
       "norm_label": "0.1 (27 december 2026)",
       "source_file": "CHANGELOG.md",
-      "source_location": "L35"
+      "source_location": "L36"
+    },
+    {
+      "id": "changelog_0_2_1_31_december_2026",
+      "label": "0.2.1 (31 December 2026)",
+      "_origin": "ast",
+      "community": 82,
+      "community_name": "README.md",
+      "file_type": "document",
+      "node_kind": "heading",
+      "norm_label": "0.2.1 (31 december 2026)",
+      "source_file": "CHANGELOG.md",
+      "source_location": "L3"
     },
     {
       "id": "changelog_0_2_29_december_2026",
@@ -28790,7 +28802,7 @@
       "node_kind": "heading",
       "norm_label": "0.2 (29 december 2026)",
       "source_file": "CHANGELOG.md",
-      "source_location": "L16"
+      "source_location": "L17"
     },
     {
       "id": "changelog_changelog",
@@ -28803,18 +28815,6 @@
       "norm_label": "changelog",
       "source_file": "CHANGELOG.md",
       "source_location": "L1"
-    },
-    {
-      "id": "changelog_not_released_yet",
-      "label": "Not released yet",
-      "_origin": "ast",
-      "community": 82,
-      "community_name": "README.md",
-      "file_type": "document",
-      "node_kind": "heading",
-      "norm_label": "not released yet",
-      "source_file": "CHANGELOG.md",
-      "source_location": "L3"
     },
     {
       "id": "docs_decisions",
@@ -29867,6 +29867,18 @@
       "type": "external"
     },
     {
+      "id": "androidviewmodel",
+      "label": "androidviewmodel",
+      "_origin": "semantic",
+      "community": 106,
+      "community_name": "GalleryModel.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "androidviewmodel",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "application",
       "label": "application",
       "_origin": "semantic",
@@ -29903,6 +29915,42 @@
       "type": "external"
     },
     {
+      "id": "fileprovider",
+      "label": "fileprovider",
+      "_origin": "semantic",
+      "community": 106,
+      "community_name": "GalleryModel.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "fileprovider",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "job",
+      "label": "job",
+      "_origin": "semantic",
+      "community": 106,
+      "community_name": "GalleryModel.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "job",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "lrucache",
+      "label": "lrucache",
+      "_origin": "semantic",
+      "community": 106,
+      "community_name": "GalleryModel.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "lrucache",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "mutableintstateof",
       "label": "mutableintstateof",
       "_origin": "semantic",
@@ -29935,6 +29983,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "setvalue",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "withpermit",
+      "label": "withpermit",
+      "_origin": "semantic",
+      "community": 106,
+      "community_name": "GalleryModel.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "withpermit",
       "source_file": "",
       "type": "external"
     },
@@ -30095,6 +30155,18 @@
       "type": "external"
     },
     {
+      "id": "buildjsonobject",
+      "label": "buildjsonobject",
+      "_origin": "semantic",
+      "community": 117,
+      "community_name": "Product.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "buildjsonobject",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "contentornull",
       "label": "contentornull",
       "_origin": "semantic",
@@ -30103,6 +30175,30 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "contentornull",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "eofexception",
+      "label": "eofexception",
+      "_origin": "semantic",
+      "community": 117,
+      "community_name": "Product.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "eofexception",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "inputstream",
+      "label": "inputstream",
+      "_origin": "semantic",
+      "community": 117,
+      "community_name": "Product.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "inputstream",
       "source_file": "",
       "type": "external"
     },
@@ -30155,6 +30251,18 @@
       "type": "external"
     },
     {
+      "id": "urlencoder",
+      "label": "urlencoder",
+      "_origin": "semantic",
+      "community": 117,
+      "community_name": "Product.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "urlencoder",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "nanos_per_second",
       "label": "nanos_per_second",
       "_origin": "semantic",
@@ -30163,6 +30271,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "nanos_per_second",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "activityscenario",
+      "label": "activityscenario",
+      "_origin": "semantic",
+      "community": 12,
+      "community_name": "CameraScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "activityscenario",
       "source_file": "",
       "type": "external"
     },
@@ -30187,6 +30307,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "animatedvisibility",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "assertnotequals",
+      "label": "assertnotequals",
+      "_origin": "semantic",
+      "community": 12,
+      "community_name": "CameraScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "assertnotequals",
       "source_file": "",
       "type": "external"
     },
@@ -30271,6 +30403,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "column",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "composable",
+      "label": "composable",
+      "_origin": "semantic",
+      "community": 12,
+      "community_name": "CameraScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "composable",
       "source_file": "",
       "type": "external"
     },
@@ -30443,6 +30587,18 @@
       "type": "external"
     },
     {
+      "id": "porterduff",
+      "label": "porterduff",
+      "_origin": "semantic",
+      "community": 12,
+      "community_name": "CameraScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "porterduff",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "role",
       "label": "role",
       "_origin": "semantic",
@@ -30515,6 +30671,18 @@
       "type": "external"
     },
     {
+      "id": "toargb",
+      "label": "toargb",
+      "_origin": "semantic",
+      "community": 12,
+      "community_name": "CameraScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "toargb",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "tween",
       "label": "tween",
       "_origin": "semantic",
@@ -30571,6 +30739,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "getvalue",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "lifecyclescope",
+      "label": "lifecyclescope",
+      "_origin": "semantic",
+      "community": 120,
+      "community_name": "MainActivity.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "lifecyclescope",
       "source_file": "",
       "type": "external"
     },
@@ -31259,6 +31439,18 @@
       "type": "external"
     },
     {
+      "id": "calendar",
+      "label": "calendar",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "calendar",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "clipdata",
       "label": "clipdata",
       "_origin": "semantic",
@@ -31267,6 +31459,102 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "clipdata",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "combinedclickable",
+      "label": "combinedclickable",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "combinedclickable",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "experimentalfoundationapi",
+      "label": "experimentalfoundationapi",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "experimentalfoundationapi",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "gridcells",
+      "label": "gridcells",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "gridcells",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "griditemspan",
+      "label": "griditemspan",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "griditemspan",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "lazyverticalgrid",
+      "label": "lazyverticalgrid",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "lazyverticalgrid",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "pointereventpass",
+      "label": "pointereventpass",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "pointereventpass",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "rememberlazygridstate",
+      "label": "rememberlazygridstate",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "rememberlazygridstate",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "selected",
+      "label": "selected",
+      "_origin": "semantic",
+      "community": 31,
+      "community_name": "GalleryScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "selected",
       "source_file": "",
       "type": "external"
     },
@@ -31775,6 +32063,30 @@
       "type": "external"
     },
     {
+      "id": "bufferedinputstream",
+      "label": "bufferedinputstream",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "bufferedinputstream",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "bytearrayinputstream",
+      "label": "bytearrayinputstream",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "bytearrayinputstream",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "bytearrayoutputstream",
       "label": "bytearrayoutputstream",
       "_origin": "semantic",
@@ -31831,6 +32143,42 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "first",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "httpserver",
+      "label": "httpserver",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "httpserver",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "inetaddress",
+      "label": "inetaddress",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "inetaddress",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "inetsocketaddress",
+      "label": "inetsocketaddress",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "inetsocketaddress",
       "source_file": "",
       "type": "external"
     },
@@ -31907,6 +32255,18 @@
       "type": "external"
     },
     {
+      "id": "outputstream",
+      "label": "outputstream",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "outputstream",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "paint",
       "label": "paint",
       "_origin": "semantic",
@@ -31951,6 +32311,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "runblocking",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "serversocket",
+      "label": "serversocket",
+      "_origin": "semantic",
+      "community": 47,
+      "community_name": "EditorTest.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "serversocket",
       "source_file": "",
       "type": "external"
     },
@@ -32027,6 +32399,54 @@
       "type": "external"
     },
     {
+      "id": "datetimeformatter",
+      "label": "datetimeformatter",
+      "_origin": "semantic",
+      "community": 48,
+      "community_name": "JpegTags",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "datetimeformatter",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "localdatetime",
+      "label": "localdatetime",
+      "_origin": "semantic",
+      "community": 48,
+      "community_name": "JpegTags",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "localdatetime",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "zoneid",
+      "label": "zoneid",
+      "_origin": "semantic",
+      "community": 48,
+      "community_name": "JpegTags",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "zoneid",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "activity",
+      "label": "activity",
+      "_origin": "semantic",
+      "community": 5,
+      "community_name": "SettingsScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "activity",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "arrangement",
       "label": "arrangement",
       "_origin": "semantic",
@@ -32035,6 +32455,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "arrangement",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "intentsenderrequest",
+      "label": "intentsenderrequest",
+      "_origin": "semantic",
+      "community": 5,
+      "community_name": "SettingsScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "intentsenderrequest",
       "source_file": "",
       "type": "external"
     },
@@ -32131,6 +32563,54 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "vector",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "imagedecoder",
+      "label": "imagedecoder",
+      "_origin": "semantic",
+      "community": 51,
+      "community_name": "LibraryItem",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "imagedecoder",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "mimetypemap",
+      "label": "mimetypemap",
+      "_origin": "semantic",
+      "community": 51,
+      "community_name": "LibraryItem",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "mimetypemap",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "recoverablesecurityexception",
+      "label": "recoverablesecurityexception",
+      "_origin": "semantic",
+      "community": 51,
+      "community_name": "LibraryItem",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "recoverablesecurityexception",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "thumbnailutils",
+      "label": "thumbnailutils",
+      "_origin": "semantic",
+      "community": 51,
+      "community_name": "LibraryItem",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "thumbnailutils",
       "source_file": "",
       "type": "external"
     },
@@ -32651,6 +33131,66 @@
       "type": "external"
     },
     {
+      "id": "componentname",
+      "label": "componentname",
+      "_origin": "semantic",
+      "community": 60,
+      "community_name": "Copies",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "componentname",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "documentscontract",
+      "label": "documentscontract",
+      "_origin": "semantic",
+      "community": 60,
+      "community_name": "Copies",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "documentscontract",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "filenotfoundexception",
+      "label": "filenotfoundexception",
+      "_origin": "semantic",
+      "community": 60,
+      "community_name": "Copies",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "filenotfoundexception",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "jobinfo",
+      "label": "jobinfo",
+      "_origin": "semantic",
+      "community": 60,
+      "community_name": "Copies",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "jobinfo",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "jobscheduler",
+      "label": "jobscheduler",
+      "_origin": "semantic",
+      "community": 60,
+      "community_name": "Copies",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "jobscheduler",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "launch",
       "label": "launch",
       "_origin": "semantic",
@@ -32695,6 +33235,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "alignment",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "dateformat",
+      "label": "dateformat",
+      "_origin": "semantic",
+      "community": 66,
+      "community_name": "GallerySheets.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "dateformat",
       "source_file": "",
       "type": "external"
     },
@@ -32779,6 +33331,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "contentvalues",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "cursor",
+      "label": "cursor",
+      "_origin": "semantic",
+      "community": 67,
+      "community_name": "LibraryStore",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "cursor",
       "source_file": "",
       "type": "external"
     },
@@ -32923,6 +33487,90 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "systemclock",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "apiexception",
+      "label": "apiexception",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "apiexception",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "authorizationrequest",
+      "label": "authorizationrequest",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "authorizationrequest",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "cleartokenrequest",
+      "label": "cleartokenrequest",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "cleartokenrequest",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "commonstatuscodes",
+      "label": "commonstatuscodes",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "commonstatuscodes",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "executionexception",
+      "label": "executionexception",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "executionexception",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "identity",
+      "label": "identity",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "identity",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "scope",
+      "label": "scope",
+      "_origin": "semantic",
+      "community": 79,
+      "community_name": "DriveAccess.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "scope",
       "source_file": "",
       "type": "external"
     },
@@ -33515,6 +34163,18 @@
       "type": "external"
     },
     {
+      "id": "view",
+      "label": "view",
+      "_origin": "semantic",
+      "community": 86,
+      "community_name": "Components.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "view",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "widthin",
       "label": "widthin",
       "_origin": "semantic",
@@ -33671,6 +34331,18 @@
       "type": "external"
     },
     {
+      "id": "cliptobounds",
+      "label": "cliptobounds",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "cliptobounds",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "contentscale",
       "label": "contentscale",
       "_origin": "semantic",
@@ -33707,6 +34379,18 @@
       "type": "external"
     },
     {
+      "id": "disposableeffect",
+      "label": "disposableeffect",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "disposableeffect",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "dp",
       "label": "dp",
       "_origin": "semantic",
@@ -33731,6 +34415,42 @@
       "type": "external"
     },
     {
+      "id": "graphicslayer",
+      "label": "graphicslayer",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "graphicslayer",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "horizontalpager",
+      "label": "horizontalpager",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "horizontalpager",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "onsizechanged",
+      "label": "onsizechanged",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "onsizechanged",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "pointereventtimeoutcancellationexception",
       "label": "pointereventtimeoutcancellationexception",
       "_origin": "semantic",
@@ -33751,6 +34471,30 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "pointerinputscope",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "positionchanged",
+      "label": "positionchanged",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "positionchanged",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "rememberpagerstate",
+      "label": "rememberpagerstate",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "rememberpagerstate",
       "source_file": "",
       "type": "external"
     },
@@ -33799,6 +34543,18 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "textoverflow",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "videoview",
+      "label": "videoview",
+      "_origin": "semantic",
+      "community": 97,
+      "community_name": "ViewerScreen.kt",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "videoview",
       "source_file": "",
       "type": "external"
     },
@@ -33859,699 +34615,6 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "sys",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "androidviewmodel",
-      "label": "androidviewmodel",
-      "community": 106,
-      "community_name": "GalleryModel.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "androidviewmodel",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "fileprovider",
-      "label": "fileprovider",
-      "community": 106,
-      "community_name": "GalleryModel.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "fileprovider",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "job",
-      "label": "job",
-      "community": 106,
-      "community_name": "GalleryModel.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "job",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "lrucache",
-      "label": "lrucache",
-      "community": 106,
-      "community_name": "GalleryModel.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "lrucache",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "withpermit",
-      "label": "withpermit",
-      "community": 106,
-      "community_name": "GalleryModel.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "withpermit",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "buildjsonobject",
-      "label": "buildjsonobject",
-      "community": 117,
-      "community_name": "Product.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "buildjsonobject",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "eofexception",
-      "label": "eofexception",
-      "community": 117,
-      "community_name": "Product.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "eofexception",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "inputstream",
-      "label": "inputstream",
-      "community": 117,
-      "community_name": "Product.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "inputstream",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "urlencoder",
-      "label": "urlencoder",
-      "community": 117,
-      "community_name": "Product.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "urlencoder",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "activityscenario",
-      "label": "activityscenario",
-      "community": 12,
-      "community_name": "CameraScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "activityscenario",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "assertnotequals",
-      "label": "assertnotequals",
-      "community": 12,
-      "community_name": "CameraScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "assertnotequals",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "composable",
-      "label": "composable",
-      "community": 12,
-      "community_name": "CameraScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "composable",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "porterduff",
-      "label": "porterduff",
-      "community": 12,
-      "community_name": "CameraScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "porterduff",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "toargb",
-      "label": "toargb",
-      "community": 12,
-      "community_name": "CameraScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "toargb",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "lifecyclescope",
-      "label": "lifecyclescope",
-      "community": 120,
-      "community_name": "MainActivity.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "lifecyclescope",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "calendar",
-      "label": "calendar",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "calendar",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "combinedclickable",
-      "label": "combinedclickable",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "combinedclickable",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "experimentalfoundationapi",
-      "label": "experimentalfoundationapi",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "experimentalfoundationapi",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "gridcells",
-      "label": "gridcells",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "gridcells",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "griditemspan",
-      "label": "griditemspan",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "griditemspan",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "lazyverticalgrid",
-      "label": "lazyverticalgrid",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "lazyverticalgrid",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "pointereventpass",
-      "label": "pointereventpass",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "pointereventpass",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "rememberlazygridstate",
-      "label": "rememberlazygridstate",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "rememberlazygridstate",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "selected",
-      "label": "selected",
-      "community": 31,
-      "community_name": "GalleryScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "selected",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "bufferedinputstream",
-      "label": "bufferedinputstream",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "bufferedinputstream",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "bytearrayinputstream",
-      "label": "bytearrayinputstream",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "bytearrayinputstream",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "httpserver",
-      "label": "httpserver",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "httpserver",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "inetaddress",
-      "label": "inetaddress",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "inetaddress",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "inetsocketaddress",
-      "label": "inetsocketaddress",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "inetsocketaddress",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "outputstream",
-      "label": "outputstream",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "outputstream",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "serversocket",
-      "label": "serversocket",
-      "community": 47,
-      "community_name": "EditorTest.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "serversocket",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "datetimeformatter",
-      "label": "datetimeformatter",
-      "community": 48,
-      "community_name": "JpegTags",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "datetimeformatter",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "localdatetime",
-      "label": "localdatetime",
-      "community": 48,
-      "community_name": "JpegTags",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "localdatetime",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "zoneid",
-      "label": "zoneid",
-      "community": 48,
-      "community_name": "JpegTags",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "zoneid",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "activity",
-      "label": "activity",
-      "community": 5,
-      "community_name": "SettingsScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "activity",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "intentsenderrequest",
-      "label": "intentsenderrequest",
-      "community": 5,
-      "community_name": "SettingsScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "intentsenderrequest",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "imagedecoder",
-      "label": "imagedecoder",
-      "community": 51,
-      "community_name": "LibraryItem",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "imagedecoder",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "mimetypemap",
-      "label": "mimetypemap",
-      "community": 51,
-      "community_name": "LibraryItem",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "mimetypemap",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "recoverablesecurityexception",
-      "label": "recoverablesecurityexception",
-      "community": 51,
-      "community_name": "LibraryItem",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "recoverablesecurityexception",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "thumbnailutils",
-      "label": "thumbnailutils",
-      "community": 51,
-      "community_name": "LibraryItem",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "thumbnailutils",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "componentname",
-      "label": "componentname",
-      "community": 60,
-      "community_name": "Copies",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "componentname",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "documentscontract",
-      "label": "documentscontract",
-      "community": 60,
-      "community_name": "Copies",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "documentscontract",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "filenotfoundexception",
-      "label": "filenotfoundexception",
-      "community": 60,
-      "community_name": "Copies",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "filenotfoundexception",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "jobinfo",
-      "label": "jobinfo",
-      "community": 60,
-      "community_name": "Copies",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "jobinfo",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "jobscheduler",
-      "label": "jobscheduler",
-      "community": 60,
-      "community_name": "Copies",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "jobscheduler",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "dateformat",
-      "label": "dateformat",
-      "community": 66,
-      "community_name": "GallerySheets.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "dateformat",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "cursor",
-      "label": "cursor",
-      "community": 67,
-      "community_name": "LibraryStore",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "cursor",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "apiexception",
-      "label": "apiexception",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "apiexception",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "authorizationrequest",
-      "label": "authorizationrequest",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "authorizationrequest",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "cleartokenrequest",
-      "label": "cleartokenrequest",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "cleartokenrequest",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "commonstatuscodes",
-      "label": "commonstatuscodes",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "commonstatuscodes",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "executionexception",
-      "label": "executionexception",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "executionexception",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "identity",
-      "label": "identity",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "identity",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "scope",
-      "label": "scope",
-      "community": 79,
-      "community_name": "DriveAccess.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "scope",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "view",
-      "label": "view",
-      "community": 86,
-      "community_name": "Components.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "view",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "cliptobounds",
-      "label": "cliptobounds",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "cliptobounds",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "disposableeffect",
-      "label": "disposableeffect",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "disposableeffect",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "graphicslayer",
-      "label": "graphicslayer",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "graphicslayer",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "horizontalpager",
-      "label": "horizontalpager",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "horizontalpager",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "onsizechanged",
-      "label": "onsizechanged",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "onsizechanged",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "positionchanged",
-      "label": "positionchanged",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "positionchanged",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "rememberpagerstate",
-      "label": "rememberpagerstate",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "rememberpagerstate",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "videoview",
-      "label": "videoview",
-      "community": 97,
-      "community_name": "ViewerScreen.kt",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "videoview",
       "source_file": "",
       "type": "external"
     }
@@ -116629,12 +116692,12 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "CHANGELOG.md",
-      "source_location": "L16",
+      "source_location": "L17",
       "weight": 1.0
     },
     {
       "source": "changelog_changelog",
-      "target": "changelog_not_released_yet",
+      "target": "changelog_0_2_1_31_december_2026",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -116651,7 +116714,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "CHANGELOG.md",
-      "source_location": "L35",
+      "source_location": "L36",
       "weight": 1.0
     },
     {
@@ -119346,7 +119409,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/RELEASE_NOTES.md",
-      "source_location": "L11",
+      "source_location": "L14",
       "weight": 1.0
     },
     {
@@ -119357,12 +119420,12 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "docs/RELEASE_NOTES.md",
-      "source_location": "L20",
+      "source_location": "L23",
       "weight": 1.0
     },
     {
       "source": "docs_release_notes",
-      "target": "docs_release_notes_new_in_0_2",
+      "target": "docs_release_notes_new_in_0_2_1",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -134724,7 +134787,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "CHANGELOG.md",
-      "source_location": "L13",
+      "source_location": "L14",
       "weight": 1.0
     },
     {
@@ -134735,7 +134798,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "CHANGELOG.md",
-      "source_location": "L48",
+      "source_location": "L49",
       "weight": 1.0
     },
     {
@@ -139576,5 +139639,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "50c50dc034faf342a06ee4a3260d295d8dc7b7686e31acbbe330a09113d61185"
+  "built_at_commit": "121465ef3c2a854b00e0e805532e097233c8568766b6dd8ebde80ceace715093"
 }

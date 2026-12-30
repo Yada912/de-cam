@@ -1,6 +1,6 @@
 # de-cam
 
-**Version 0.2.** An Android camera with two faces: a quick everyday camera, and a cinema camera with
+**Version 0.2.1.** An Android camera with two faces: a quick everyday camera, and a cinema camera with
 manual control and monitoring. A scanner for codes, products and text runs behind both.
 
 > **Early version.** It passes its tests on an emulator and has **not been proven on a real phone yet**.

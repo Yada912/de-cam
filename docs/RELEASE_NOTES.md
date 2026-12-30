@@ -1,12 +1,15 @@
 **An early version for testing.** It passes its tests on an emulator and has not been proven on a real phone yet.
 
-## New in 0.2
+## New in 0.2.1
 
-- **Photo editor**, open after each photo: light, colour, curves, detail, crop, masks and spots. The original is always kept.
-  Videos can be cut, and each piece can have its own look.
-- **360 and panorama** take photos by themselves while you turn. An arrow shows where to go next, and slower turns give more photos.
-- **Automatic mode** reads the scene and sets brightness, colour and shutter.
-- **Clear text**, a switch that makes writing in photos easier to read.
+- **Fixed:** on Android 10 and 11 the buttons at the top of the editor could not be seen, although they still worked. This was
+  fixed from Android's source code and has not been seen on such a phone yet. Please say if it works on yours.
+- **Gallery** in the app: photos by day, zoom, video, search, colours, labels and notes, and "Edit" for any photo.
+- **Export** as JPEG, WebP or PNG in smaller sizes, to the gallery, any folder or another app.
+- **More places to save:** an album you name, and copies to a folder or memory card.
+- **Google Drive** is built in, but Google refuses the sign-in until the app is [registered](https://github.com/Yada912/de-cam/blob/main/docs/GOOGLE_DRIVE.md).
+  Until then, "Export", "Save to" reaches Drive if its app is on your phone.
+- Edited copies keep the hour the photo was taken.
 
 ## Install
 

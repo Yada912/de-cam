@@ -1,6 +1,6 @@
 # Guide for AI agents
 
-de-cam is an Android camera, version 0.2. Its aim is to do a great deal while staying light and fast,
+de-cam is an Android camera, version 0.2.1. Its aim is to do a great deal while staying light and fast,
 also on cheap phones. This file is all you need to start. `CLAUDE.md` points here.
 
 ## Know the project

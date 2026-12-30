@@ -1,6 +1,6 @@
 # User guide
 
-For version 0.2. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
+For version 0.2.1. A greyed-out button means that your phone or lens cannot do it. Tap it to see why.
 
 ## Install
 

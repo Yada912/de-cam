@@ -1,8 +1,9 @@
 # Changelog
 
-## Not released yet
+## 0.2.1 (31 December 2026)
 
 Tested on an emulator only.
+[Download](https://github.com/Yada912/de-cam/releases/tag/v0.2.1).
 
 - **Fixed:** on Android 10 and 11 the buttons at the top of the editor could not be seen, although they still worked.
 - **A gallery** in the app: photos by day, full screen with zoom, video playback, search and filters. "Edit" opens the editor, and
