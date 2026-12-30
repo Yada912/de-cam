@@ -1,4 +1,4 @@
-# Graph Report - de-cam  (2026-12-30)
+# Graph Report - de-cam  (2026-12-31)
 
 ## Corpus Check
 - cluster-only mode — file stats not available
@@ -9,7 +9,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `50c50dc0`
+- Built from commit: `121465ef`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -153,12 +153,12 @@
   docs/DECISIONS.md → core/src/main/kotlin/io/github/yada912/decam/core/auto/AutoPilot.kt
 - `D5 Shutter angles that respect mains light` --references--> `ExposureMath`  [INFERRED]
   docs/DECISIONS.md → core/src/main/kotlin/io/github/yada912/decam/core/exposure/Exposure.kt
+- `Architecture` --references--> `SoundChain`  [INFERRED]
+  docs/ARCHITECTURE.md → core/src/main/kotlin/io/github/yada912/decam/core/audio/SoundChain.kt
 - `Threads` --references--> `CameraEngine`  [INFERRED]
   docs/ARCHITECTURE.md → engine/src/main/kotlin/io/github/yada912/decam/engine/camera/CameraEngine.kt
 - `D1 Camera2 directly, not CameraX` --references--> `CameraEngine`  [INFERRED]
   docs/DECISIONS.md → engine/src/main/kotlin/io/github/yada912/decam/engine/camera/CameraEngine.kt
-- `D2 One camera stream, fanned out on the GPU` --references--> `StreamPlanner`  [INFERRED]
-  docs/DECISIONS.md → core/src/main/kotlin/io/github/yada912/decam/core/capability/StreamPlanner.kt
 
 ## Import Cycles
 - None detected.
@@ -375,7 +375,7 @@ Nodes (29): D11 Pro is a denser Snap, D12 PolyForm Noncommercial 1.0.0, D13 Long
 
 ### Community 72 - "RELEASE_NOTES.md"
 Cohesion: 0.50
-Nodes (3): Help by testing, Install, New in 0.2
+Nodes (3): Help by testing, Install, New in 0.2.1
 
 ### Community 73 - "SoundPanel.kt"
 Cohesion: 0.41
@@ -411,7 +411,7 @@ Nodes (8): Link, a, b, felt, light, shown, turn, weight
 
 ### Community 82 - "README.md"
 Cohesion: 0.22
-Nodes (7): 0.1 (27 December 2026), 0.2 (29 December 2026), Changelog, Not released yet, Before many people use it, Steps, Turning on Google Drive
+Nodes (7): 0.1 (27 December 2026), 0.2.1 (31 December 2026), 0.2 (29 December 2026), Changelog, Before many people use it, Steps, Turning on Google Drive
 
 ### Community 84 - "Developer.kt"
 Cohesion: 0.16
@@ -538,24 +538,24 @@ Cohesion: 0.40
 Nodes (5): Known limits, Not built, Not proven, Proven on the emulator, Status
 
 ## Knowledge Gaps
-- **293 isolated node(s):** `Exact`, `Entry`, `Angle`, `Continuous`, `Held` (+288 more)
+- **293 isolated node(s):** `Exact`, `Entry`, `Continuous`, `Held`, `Point` (+288 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 641 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **41 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `DeCamSystem` connect `DeCamSystem` to `CameraEngine`, `AutoLook`, `CameraModel.kt`, `CubeLut`, `ModesTest.kt`, `VisionPipeline.kt`, `CameraModel`, `MediaStoreOutput`, `Quat`, `Dim`, `Feature`, `LensOption`, `AudioCapture.kt`, `dispatchers`, `DeCamSystem.kt`, `FrameRect`, `CaptureTest`, `RenderEngine`, `VideoSpec`, `Theme.kt`, `ScanAndProductTest.kt`, `engine/FocusTest.kt`, `CaptureBudget`, `SourceAnswer`, `VideoRecorder`, `CameraCaps`, `LongExposureLook`?**
-  _High betweenness centrality (0.071) - this node is a cross-community bridge._
 - **Why does `CameraEngine` connect `CameraEngine` to `DeCamSystem.kt`, `StreamRole`, `DeCamSystem`, `FrameRect`, `ZslRing`, `PartnerCamera`, `RenderEngine`, `AudioCapture.kt`, `WhiteBalance`, `CameraEngine.kt`, `VideoSpec`, `D1 Camera2 directly, not CameraX`, `Controls.kt`, `LensOption`, `CameraCaps`, `IntBounds`?**
-  _High betweenness centrality (0.051) - this node is a cross-community bridge._
-- **Why does `Recipe` connect `.assertEquals` to `Dial`, `CaptureTest.kt`, `.draw`, `VideoEdit`, `PhotoEditor`, `Develop`, `EditorModel.kt`, `EditorTest.kt`, `EditorTest`, `JpegTags`, `VideoEditor.kt`, `Developer.kt`, `.decode`, `EditorModel`, `EditTest.kt`?**
-  _High betweenness centrality (0.049) - this node is a cross-community bridge._
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
+- **Why does `DeCamSystem` connect `DeCamSystem` to `CameraEngine`, `AutoLook`, `CameraModel.kt`, `CubeLut`, `ModesTest.kt`, `VisionPipeline.kt`, `CameraModel`, `MediaStoreOutput`, `Quat`, `Dim`, `Feature`, `LensOption`, `AudioCapture.kt`, `dispatchers`, `DeCamSystem.kt`, `FrameRect`, `CaptureTest`, `RenderEngine`, `VideoSpec`, `Theme.kt`, `ScanAndProductTest.kt`, `engine/FocusTest.kt`, `CaptureBudget`, `SourceAnswer`, `VideoRecorder`, `CameraCaps`, `LongExposureLook`?**
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+- **Why does `RenderEngine` connect `RenderEngine` to `CameraEngine`, `AutoLook`, `CubeLut`, `CameraModel.kt`, `RenderSettings`, `.drawCamera`, `Quat`, `EglCore`, `Dim`, `AudioCapture.kt`, `DeCamSystem.kt`, `Bench`, `MeterReader`, `Panorama.kt`, `VideoEditor.kt`, `Developer.kt`, `CameraEngine.kt`, `ScopeRenderer`, `DeCamSystem`, `LongExposureLook`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Are the 5 inferred relationships involving `DeCamSystem` (e.g. with `Know the project` and `Architecture`) actually correct?**
   _`DeCamSystem` has 5 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 3 inferred relationships involving `CameraEngine` (e.g. with `Threads` and `D1 Camera2 directly, not CameraX`) actually correct?**
   _`CameraEngine` has 3 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Exact`, `Entry`, `Angle` to the rest of the system?**
+- **What connects `Exact`, `Entry`, `Continuous` to the rest of the system?**
   _293 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SoundConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.09872241579558652 - nodes in this community are weakly interconnected._
